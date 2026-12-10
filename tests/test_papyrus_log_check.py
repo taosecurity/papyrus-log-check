@@ -230,6 +230,14 @@ class TestRun(Base):
         self.assertEqual(plc.find_rule_files(self.root, [os.path.join("Group", "Inner")])[0],
                          os.path.join(self.root, "Group", "Inner", "testplan", "logrules.json"))
 
+    def test_finds_rule_files_three_folders_deep(self):
+        write_rules(self.root, "TestMod", RULES)
+        deep = os.path.join("Group", "Sub", "Inner")
+        write_rules(self.root, deep, dict(RULES, mod="Inner"))
+        found = [os.path.relpath(p, self.root) for p in plc.find_rule_files(self.root)]
+        self.assertIn(os.path.join(deep, "testplan", "logrules.json"), found)
+        self.assertEqual(len(found), len(set(found)))
+
     def test_no_plugins_txt_checks_all(self):
         z = make_zip(self.dir, plugins=None)
         plc.main([z, "--root", self.root, "--out", self.out])

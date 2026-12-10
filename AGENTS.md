@@ -58,7 +58,7 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   and a `FLAG suspended stacks` line, and exits with code 0. The base game writes many of these lines too: the
   report's `at ...` line under each error names the script that raised it, so look there before blaming a mod.
 
-- Check every mod kept as `<root>\<project>\testplan\logrules.json` whose plugin is active in the input's plugins.txt:
+- Check every mod kept as `<root>\<project>\testplan\logrules.json` (also under up to two group folders, `<root>\<group>\<group>\<project>\...`) whose plugin is active in the input's plugins.txt:
 
       python -I papyrus_log_check.py logs.zip --root C:\Modding\Projects
 

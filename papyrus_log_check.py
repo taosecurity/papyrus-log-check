@@ -639,7 +639,8 @@ def compile_re(pattern, rules, where, flags=0):
 
 def find_rule_files(root, mods=None):
     """Rule files: --mods names (project folders, which may be nested like Group\\Mod, or .json paths), else every
-    <root>/*/testplan/logrules.json and <root>/*/*/testplan/logrules.json (mods kept inside a group folder)."""
+    <root>/*/testplan/logrules.json, <root>/*/*/testplan/logrules.json and <root>/*/*/*/testplan/logrules.json
+    (mods kept inside group folders, up to three folders deep)."""
     if mods:
         if not all(m.lower().endswith(".json") for m in mods) and not os.path.isdir(root):
             raise FileNotFoundError(f"--root {root} is not a folder, so --mods can't find the project folders in it. "
@@ -672,9 +673,19 @@ def find_rule_files(root, mods=None):
             except OSError:
                 continue
             for s in subs:
-                q = os.path.join(top, s, "testplan", "logrules.json")
+                mid = os.path.join(top, s)
+                q = os.path.join(mid, "testplan", "logrules.json")
                 if os.path.isfile(q):
                     out.append(q)
+                if os.path.isdir(mid):
+                    try:
+                        subsubs = sorted(os.listdir(mid))
+                    except OSError:
+                        continue
+                    for t in subsubs:
+                        r = os.path.join(mid, t, "testplan", "logrules.json")
+                        if os.path.isfile(r):
+                            out.append(r)
     return out
 
 
@@ -1710,7 +1721,8 @@ def _main(argv):
                          "(in the prefix mode, every zip in it is searched, oldest first). "
                          "The environment variable PAPYRUS_LOG_CHECK_LOGS does the same.")
     ap.add_argument("--root", default=None, metavar="FOLDER",
-                    help="This folder holds mod project folders with <project>\\testplan\\logrules.json. "
+                    help="This folder holds mod project folders with <project>\\testplan\\logrules.json, "
+                         "up to three folders deep (<group>\\<group>\\<project>). "
                          "The default is the current folder.")
     ap.add_argument("--mods", metavar="A,B",
                     help="This lists project folder names under --root, or rule file paths, separated by commas.")
