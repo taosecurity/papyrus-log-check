@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.1 (unreleased)
+
+### Fixes
+
+- `--root` now also finds a mod's rule file three folders deep (`<root>\Group\Sub\Mod\testplan\logrules.json`). It used to look only one and two folders deep, so a mod kept in a group folder was silently left out of the report.
+
+### Docs
+
+- The README, AGENTS.md and `--help` say plainly that without `--out` the reports go into the `out\` folder next to the script, not the current folder, and that `--scripts` shows an error whole only when its line starts with the `[hh:mm:ss]` stamp.
+
+### Example
+
+A made-up mod kept three folders deep, `D:\Mods\Group\Sub\TestMod\testplan\logrules.json`:
+
+    > python papyrus_log_check.py Papyrus.0.log --root D:\Mods
+    papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+    Papyrus.0.log
+      PASS       Test Mod 1.0.0
+    Report: ...\out\logcheck-20261109-095824-run20261210-131305.txt
+    JSON:   ...\out\logcheck-20261109-095824-run20261210-131305.json
+
+0.5.0 did not read that rule file, so Test Mod was not in the report.
+
 ## 0.5.0 (2026-11-27)
 
 ### What's new

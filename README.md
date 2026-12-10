@@ -16,7 +16,7 @@ The release zip holds a made-up log and a rule file for a made-up mod called Exa
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   PASS       Example Beacon 1.0.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538.txt
@@ -53,7 +53,7 @@ python papyrus_log_check.py "C:\Users\<you>\Documents\My Games\Starfield\Logs\Sc
 The tool is one Python script that uses only Python's standard library, so there is nothing else to install. It needs Python 3.9 or newer and works on Windows and Linux (for example, on logs copied from a Steam Deck). It only reads: it never changes the logs or the rule files.
 
 1. Install Python 3.9 or newer (the newest version is a good choice) from [python.org](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type `python --version`. It should print a version number.
-2. Download `papyrus-log-check-0.5.0.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
+2. Download `papyrus-log-check-0.5.1.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
 3. Open the unpacked folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A Command Prompt window opens in that folder, ready for the commands in this README.
 4. Run the example command at the top of this page. It should print `PASS       Example Beacon 1.0.0`.
 
@@ -103,7 +103,7 @@ The release zip has a made-up log, `examples\starter-pack-sample.log`, with one 
 
 ```
 > python papyrus_log_check.py examples\starter-pack-sample.log --rules rules\papyrus-runtime-errors.logrules.json --rules rules\papyrus-scripts-and-properties.logrules.json --rules rules\papyrus-saves-and-load.logrules.json
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 starter-pack-sample.log
   FOUND      Papyrus runtime errors 1.0.0
   FOUND      Papyrus saves and engine load 1.0.0
@@ -173,7 +173,7 @@ Copy it, change `mod`, `version`, `plugins`, `prefix` and the patterns to your o
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\starter-mymod.logrules.json
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN   My Mod 0.1.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538-2.txt
@@ -213,7 +213,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--root FOLDER` | If you keep many mods as `<FOLDER>\<project>\testplan\logrules.json` (or up to two levels deeper, `<FOLDER>\<group>\<group>\<project>\...`), this option finds all of their rule files. Without `--mods`, only mods whose plugin is active in `plugins.txt` (or whose DLL is loaded) are checked. Each of the others gets one `NOT LOADED` line in the summary and in a short list at the end of the report. The default is the current folder, and it is used only when no `--rules` is given. |
 | `--mods A,B` | With `--root`, this checks only the project folders you name. |
 | `--logs-dir FOLDER` | When no INPUT is given, this checks the newest `.zip` in the folder. "Newest" goes by the `yyyymmdd-hhmmss` stamp in the file name, or else by file time. The environment variable `PAPYRUS_LOG_CHECK_LOGS` does the same. |
-| `--out FOLDER` | This sets where the reports go. The default is `out\` next to the script. |
+| `--out FOLDER` | This sets where the reports go. Without it, the reports go into the `out\` folder next to the script (the tool's own folder), not the folder you ran the command from. |
 | `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. In the prefix mode it sets how many lines the text report shows per zip (default: all), and the JSON always holds every line. |
 | `--set-version MyMod=0.9.1` | This checks a mod as another version than its rule file says (give the mod name or project folder). It is for rechecking older logs, and you can repeat it. When the log was written by yet another version, a rule with `{version}` FAILs, and the report shows the version the log has. |
 | `--verbose` | This prints a troubleshooting log on stderr (see below). |
@@ -254,7 +254,7 @@ A quest mod can write one log line for each stage it sets, from its quest script
 
 ```
 > python papyrus_log_check.py examples\example-quest.log --rules examples\example-quest.logrules.json
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 example-quest.log
   PASS       Tidewater Errand 1.0.0
 Report: ...\out\logcheck-20261124-123228-run20261124-123230.txt
@@ -292,7 +292,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--prefix TEXT ...] 
 ```
 
 - `--prefix TEXT` is plain text, in any letter case, such as `[TIDE]`. It is searched as typed, so a space at either end is part of the text. Repeat it for more than one prefix.
-- `--scripts TEXT` is the start of the mod's script names, such as `TIDE_`. A Papyrus error that names one of those scripts is shown whole, with its `stack:` line. You can use `--prefix` and `--scripts` together.
+- `--scripts TEXT` is the start of the mod's script names, such as `TIDE_`. A Papyrus error that names one of those scripts is shown whole, with its `stack:` line. An error line counts only when it starts with its `[hh:mm:ss]` stamp, as Papyrus writes it (`[10:15:09] error: ...`); a line without the stamp is not shown as an error. You can use `--prefix` and `--scripts` together.
 - `--logs-dir FOLDER` (or the environment variable `PAPYRUS_LOG_CHECK_LOGS`) is the folder whose `.zip` files are searched, oldest first. Zips in subfolders are not read. You can give one zip, folder or log as INPUT instead; then there is no date range.
 - `--since` and `--until` pick zips by the day they were made, both days included. A zip's day comes from the `yyyymmdd-hhmmss` stamp in its name, or else the collector's manifest, or else the file time. `--verbose` says which one was used.
 - `--max-lines N` shows only the first N lines per zip in the text report. The JSON report always holds every line.
@@ -301,7 +301,7 @@ This run searches three made-up collector zips for the made-up mod Tidewater Err
 
 ```
 > python papyrus_log_check.py --logs-dir D:\TestLogs --prefix "[TIDE]" --scripts TIDE_ --since 2026-11-20 --until 2026-11-23
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\TestLogs, 2026-11-20 to 2026-11-23
   StarfieldLogs-20261120-101500.zip  1 lines
   StarfieldLogs-20261122-190000.zip  2 lines
@@ -391,7 +391,7 @@ For example, [`examples/example-quiet.logrules.json`](examples/example-quiet.log
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-quiet.logrules.json
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN (2 found) Example Quiet 0.2.0
 Report: ...\out\logcheck-20261109-095824-run20261122-191459.txt
@@ -424,8 +424,8 @@ The log says what was read (the input, how many logs, plugins.txt, the manifest)
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
-papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
-log: papyrus-log-check 0.5.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
+papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+log: papyrus-log-check 0.5.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
 log: arguments: examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
 log: input: log file examples\Papyrus.0.log: 1 files, 1 Papyrus log(s), plugins.txt none, manifest none
 log: rule file examples\example-beacon.logrules.json: mod Example Beacon 1.0.0, 3 expect, 1 forbid, 1 order, 0 explain rule(s)

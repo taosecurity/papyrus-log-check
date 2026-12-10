@@ -38,7 +38,7 @@ import zipfile
 _WINDOWS = os.name == "nt"  # Windows-only advice (the 260-character path limit)
 
 TOOL = "papyrus-log-check"
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 # Attribution (the author's request, 2026-11-11): in the report's first line, --version and the JSON.
 AUTHOR = "Richard Bejtlich"
 LICENSE_NAME = "MIT"
@@ -1727,7 +1727,7 @@ def _main(argv):
     ap.add_argument("--mods", metavar="A,B",
                     help="This lists project folder names under --root, or rule file paths, separated by commas.")
     ap.add_argument("--out", metavar="FOLDER",
-                    help="This sets the output folder. The default is out\\ next to this script.")
+                    help="This sets the output folder. Without it, the reports go into the out\\ folder next to this script, not the current folder.")
     ap.add_argument("--max-lines", type=int, default=None, metavar="N",
                     help="This sets how many matching lines the text report shows per rule (default 5). "
                          "In the prefix mode it caps the lines shown per zip (default: no cap; the JSON always holds every line).")
@@ -1736,7 +1736,7 @@ def _main(argv):
                          "for example '[MyMod]') across every zip in --logs-dir. Repeat it for more prefixes.")
     ap.add_argument("--scripts", action="append", metavar="TEXT",
                     help="This turns on the prefix mode for a mod's scripts: the start of their names (for example MyMod_). "
-                         "A Papyrus error whose line or stack names them is shown whole. Repeat it, or use it with --prefix.")
+                         "A Papyrus error whose line or stack names them is shown whole, but only when the error line starts with its [hh:mm:ss] stamp. Repeat it, or use it with --prefix.")
     ap.add_argument("--since", metavar="YYYY-MM-DD",
                     help="This leaves out zips made before this day (prefix mode only; the day is included).")
     ap.add_argument("--until", metavar="YYYY-MM-DD",

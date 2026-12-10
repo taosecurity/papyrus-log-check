@@ -1,7 +1,7 @@
 # AGENTS.md: papyrus-log-check for AI assistants
 
 Plain steps for an AI assistant helping someone use papyrus-log-check. Every command here was run once on
-papyrus-log-check 0.5.0 before release. The [README](README.md) has the full description.
+papyrus-log-check 0.5.1 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -22,12 +22,12 @@ it to judge whether a mod is "good": its report is a reading aid, not a verdict.
 
 ## 3. Install
 
-Download `papyrus-log-check-0.5.0.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
+Download `papyrus-log-check-0.5.1.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
 against the `.sha256` file:
 
-    certutil -hashfile papyrus-log-check-0.5.0.zip SHA256
+    certutil -hashfile papyrus-log-check-0.5.1.zip SHA256
 
-Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.5.0.zip.sha256` checks it.
+Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.5.1.zip.sha256` checks it.
 
 ## 4. Prove the install works
 
@@ -97,7 +97,7 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
 
       python -I papyrus_log_check.py --logs-dir "<folder of zips>" --prefix "[MyMod]" --scripts MyMod_ --since 2026-11-20 --until 2026-11-23
 
-  `--prefix` and `--scripts` are plain text in any letter case, and repeatable. The mode reads no rule file:
+  `--prefix` and `--scripts` are plain text in any letter case, and repeatable. A `--scripts` error is shown whole only when its line starts with the `[hh:mm:ss]` stamp. The mode reads no rule file:
   with `--rules`, `--mods`, `--root` or `--set-version` it exits 2. The last stdout line is `RESULT: FOUND, ...`
   (exit code 0) or `RESULT: NONE, ...` (exit code 1, no line found, or a date range that leaves out every zip;
   a `--logs-dir` with no `.zip` at all exits 2). A zip that can't be read is listed as `SKIPPED` and the run goes
@@ -113,7 +113,7 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
 
 - **Input:** a Papyrus log file, a folder holding Papyrus.N.log files, or a zip of them (read in memory, never
   unpacked). Rule files: `--rules FILE` (repeatable) or `--root FOLDER`.
-- **Output:** two files in `--out` (default `out\` next to the script): `logcheck-<input stamp>-run<run stamp>.txt`
+- **Output:** two files in `--out` (without it, the `out\` folder next to the script, not the current folder): `logcheck-<input stamp>-run<run stamp>.txt`
   and `.json`. They are never overwritten. stdout gets one line per mod (`PASS`, `FAIL`, `FOUND`, `NOT SEEN`,
   `NOT LOADED`), any `SKIPPED` rule files and `FLAG` lines, then the two report paths. stderr gets the byline.
   A mod that never logged but whose explain rules matched shows `NOT SEEN (N found)` there and in the report's
