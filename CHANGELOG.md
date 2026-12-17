@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.2 (unreleased)
+
+### What's new
+
+- Python 3.11 or newer is now the minimum (it was 3.9). The README, AGENTS.md and the release text say so, and the automatic tests run on Python 3.11 and 3.13 on Windows and Ubuntu.
+
+### Example
+
+    > python papyrus_log_check.py Papyrus.0.log --root D:\Mods
+    papyrus-log-check 0.5.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+    Papyrus.0.log
+      PASS       Test Mod 1.0.0
+
+### Changes
+
+- Python 3.11 is the minimum version. No bundled rule file needed a fix.
+
 ## 0.5.1 (2026-12-10)
 
 ### Fixes
