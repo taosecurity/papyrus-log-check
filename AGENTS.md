@@ -16,7 +16,7 @@ it to judge whether a mod is "good": its report is a reading aid, not a verdict.
 
 ## 2. Prerequisites
 
-- Python 3.9 or newer (tested on 3.9, 3.10 and 3.13). Standard library only: nothing to install.
+- Python 3.11 or newer (tested on 3.11 and 3.13). Standard library only: nothing to install.
 - Windows or Linux.
 - Papyrus logging turned on in the game (README section "Turn on Papyrus logging first").
 
