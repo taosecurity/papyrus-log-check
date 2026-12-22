@@ -697,9 +697,12 @@ class _VersionRegex:
 
 
 def compile_re(pattern, rules, where, flags=0):
+    if "{version}" in pattern and not rules.get("version"):   # 0.6.2: it stood for no text, so every build was a PASS
+        raise ValueError(f"{rules['_path']} uses {{version}} in {where}, but it has no 'version'. "
+                         f"Add the version the mod logs, such as \"version\": \"1.0\".")
     try:
         rx = re.compile(fill(pattern, rules), flags)
-        return _VersionRegex(rx, pattern, rules["version"]) if rules.get("version") and "{version}" in pattern else rx
+        return _VersionRegex(rx, pattern, rules["version"]) if "{version}" in pattern else rx
     except re.error as e:
         raise ValueError(f"{rules['_path']} has a bad regex in {where}: {e}.")
 
@@ -1759,7 +1762,7 @@ def _run(args, opened):
     overrides = {}
     for s in args.set_version or []:
         name, _, ver = s.partition("=")
-        if not ver:
+        if not ver.strip():
             raise ValueError(f"--set-version needs Mod=version, but it got '{s}'.")
         overrides[name.strip().lower()] = ver.strip()
     used = set()

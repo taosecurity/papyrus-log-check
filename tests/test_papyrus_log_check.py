@@ -170,7 +170,7 @@ class TestRules(Base):
         """0.6.2: a rule for 0.9.1 passed on the line of 0.9.10, and one for 1.0 on the line of 1.0.1."""
         for version, logged, status in (("0.9.1", "0.9.10", plc.FAIL), ("1.0", "1.0.1", plc.FAIL),
                                         ("0.9.1", "0.9.1", plc.PASS), ("1.0", "1.0.", plc.PASS),
-                                        ("1.0", "1.0: 3 of 3", plc.PASS), ("", "1.0", plc.PASS)):
+                                        ("1.0", "1.0: 3 of 3", plc.PASS)):
             with self.subTest(version=version, logged=logged):
                 write_rules(self.root, "TestMod", {
                     "mod": "Test Mod", "version": version, "plugins": ["TestMod.esm"], "prefix": "TM:",
@@ -282,7 +282,11 @@ class TestRules(Base):
                       (r"game.* (2\.)?{version}", "game is 11.0", plc.FAIL),
                       (r"version {version}[ -~]*ready", "version 1.0.1 ready", plc.PASS),
                       (r"version {version}[\w. ]*ready", "version 1.0.1 ready", plc.PASS),
-                      (r"(?a:version {version}\b)", "version 1.0.1", plc.PASS), (r"version {version}\b", "version 1.0.1", plc.FAIL))]
+                      (r"(?a:version {version}\b)", "version 1.0.1", plc.PASS), (r"version {version}\b", "version 1.0.1", plc.FAIL),
+                      (r"version {version}[\d.]+.*ready", "version 1.0.345 ready", plc.FAIL),
+                      (r"version {version}[\d.]+ .*ready", "version 1.0.345 is ready", plc.PASS),
+                      (r"version {version}", "version 1.0 beta", plc.PASS), (r"version {version}$", "version 1.0 beta", plc.FAIL),
+                      (r"version {version}$", "version 1.0", plc.PASS))]
         for version, regex, logged, status in table:
             with self.subTest(version=version, regex=regex, logged=logged):
                 rule = self.check_line(version, regex, f"TM: started, {logged}")
@@ -302,6 +306,28 @@ class TestRules(Base):
                 with self.subTest(version=version, logged=logged):
                     self.assertEqual(self.check_line(version, "version {version}", f"TM: started, version {logged}")["status"], plc.PASS)
 
+    def test_a_rule_file_with_the_placeholder_needs_a_version(self):
+        """0.6.2: without a version, {version} stood for no text, so a rule with it passed for every build."""
+        for version in ("", "  "):
+            for kind in ("expect", "forbid"):
+                with self.subTest(version=version, kind=kind), self.assertRaises(ValueError) as e:
+                    self.check_line(version, "version {version}", "TM: started, version 0.3", kind)
+                for part in ("logrules.json", "{version}", f"{kind} 'started'", "has no 'version'"):
+                    self.assertIn(part, str(e.exception))
+        self.assertEqual(self.check_line("", "version 0", "TM: started, version 0.3")["status"], plc.PASS)
+
+    def test_set_version_gives_the_version_a_rule_file_lacks(self):
+        self.check_line("1.0", "version {version}", "TM: started, version 0.3")   # writes the log
+        write_rules(self.root, "TestMod", {
+            "mod": "Test Mod", "plugins": ["TestMod.esm"], "prefix": "TM:",
+            "expect": [{"id": "started", "re": "version {version}", "always": True}]})
+        path = os.path.join(self.root, "TestMod", "testplan", "logrules.json")
+        for more, code in (([], 2), (["--set-version", "Test Mod="], 2), (["--set-version", "Test Mod= "], 2),
+                           (["--set-version", "Test Mod=0.3"], 0), (["--set-version", "Test Mod=1.0"], 1)):
+            with self.subTest(more=more), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(plc.main([os.path.join(self.dir, "Papyrus.0.log"), "--rules", path,
+                                           "--out", os.path.join(self.dir, "out"), *more]), code)
+
     def test_a_forbid_rule_for_any_other_version(self):
         """0.6.2: the README's forms of such a rule: which lines are a FAIL, with version 1.0."""
         plain, both = r"version (?!{version}\b)\d", r"version (?!{version}\b)(?!{version}\.\d)\d"
@@ -313,6 +339,9 @@ class TestRules(Base):
         # not supported, and the README says so: optional text inside (?!...), so the right build 1.0.345 is a FAIL
         table += [(r"version (?!{version}(\.\d+)?\b)\d", logged, status) for logged, status in (
                       ("1.0", plc.PASS), ("1.0.345", plc.FAIL), ("1.1", plc.FAIL))]
+        # not covered, and the README says so: the version's own digits after (?!...), so another build is a PASS
+        table += [(regex, logged, status) for regex in (r"version (?!{version}\b)1\.\d", r"version (?!{version}$)1\.\d")
+                  for logged, status in (("1.0", plc.PASS), ("1.1", plc.FAIL), ("1.0.1", plc.PASS))]
         for regex, logged, status in table:
             with self.subTest(regex=regex, logged=logged):
                 self.assertEqual(self.check_line("1.0", regex, f"TM: started, version {logged}", "forbid")["status"], status)
