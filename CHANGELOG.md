@@ -2,6 +2,24 @@
 
 ## 0.6.1 (unreleased)
 
+### What's new
+
+This release fixes two places where the report left something out without saying so: the module that crashed the game, and script errors past the first 10 kinds.
+
+### Example
+
+A made-up collector zip with a crash event and 12 kinds of script error from a made-up mod:
+
+    > python papyrus_log_check.py StarfieldLogs-20261122-193000.zip --rules examples\example-quest.logrules.json
+
+The script error list in the text report now ends with this line:
+
+                 ... and 2 more kind(s) (the JSON has every one)
+
+And the crash event now names the module:
+
+      FLAG windows event: 2026-11-22T19:20:00 Application Error ID 1000: Faulting application name: Starfield.exe, version: 1.16.244.0, time stamp: 0x65000000; Faulting module name: MadeUpPlugin.dll, version: 1.0.0.0, time stamp: 0x65000001
+
 ### Fixes
 
 - A Windows crash event now names its faulting module. 0.6.0 has the bug: it kept only the first text line of an event, so the report and the JSON left out the `Faulting module name:` line. The JSON flag holds it in a new key, `data.module`, and the screen usually shows it only with `--wide`.
