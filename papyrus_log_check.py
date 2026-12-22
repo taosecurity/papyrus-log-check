@@ -653,25 +653,37 @@ def fill(pattern, rules):
     return pattern.replace("{version}", re.escape(rules.get("version", "")))
 
 
-# {version} and, in the group, the first thing the rule itself adds to the version, such as the \.\d of {version}\.\d+
-_VERSION_RE = re.compile(r"\{version\}(?=(?:\((?:\?:)?)*("
-                         r"(?:(?:\\?[.\-]|\\\+|\[(?:\\?[.+\-])+\])\??)?"                              # a separator
-                         r"(?:\\[dw]|\w|\[(?:\\?[.+\-])*(?:\\[dw]|\w)(?:\\[dw.+\-]|[\w.+\-])*\])"   # a digit or letter
-                         r"))?", re.A)
+class _VersionRegex:
+    """0.6.2: a regex with {version}. The 1.0 in 1.0.1, 1.0-beta or 11.0 is part of another version, so it is read as one,
+    unless the regex itself deals with the text around it, as {version}\\.\\d+ does: then blanking that text changes the match."""
+    next_digit = str.maketrans("0123456789", "1234567890")
 
+    def __init__(self, rx, version):
+        self.rx, self.version = rx, version.lower()
+        self.places = re.compile(rf"(?={re.escape(version)}((?:[.+\-]?[0-9A-Za-z]|_)*))", rx.flags & re.I)
 
-def _whole_version(m):
-    ends = r"(?![0-9A-Za-z_]|[.+\-][0-9A-Za-z])"
-    return r"(?<![0-9])(?<![0-9]\.){version}" + (f"(?:{ends}|(?={m[1]}))" if m[1] else ends)
+    def span(self, text):
+        m = self.rx.search(text)
+        return m and m.span()
+
+    def search(self, text):
+        if self.version in text.lower():
+            for place in reversed(list(self.places.finditer(text))):
+                start, (end, tail_end) = place.start(), place.span(1)
+                head = start - len(re.search(r"(?:[0-9]\.?)?\Z", text[max(start - 2, 0):start])[0])
+                tail = end + place[1].startswith(".")   # a dot can also end the sentence, so it doesn't count
+                if any(self.span(text[:a] + "\0" * (b - a) + text[b:]) == self.span(text)
+                       for a, b in ((head, start), (tail, tail_end)) if a < b):
+                    text = text[:start] + text[start:end].translate(self.next_digit) + text[end:]
+        return self.rx.search(text)
 
 
 def compile_re(pattern, rules, where, flags=0):
-    if rules.get("version"):   # 0.6.2: 1.0 also matched inside 1.0.1, 1.0-beta and 0.1.0
-        pattern = _VERSION_RE.sub(_whole_version, pattern)
     try:
-        return re.compile(fill(pattern, rules), flags)
+        rx = re.compile(fill(pattern, rules), flags)
     except re.error as e:
         raise ValueError(f"{rules['_path']} has a bad regex in {where}: {e}.")
+    return _VersionRegex(rx, rules["version"]) if rules.get("version") and "{version}" in pattern else rx
 
 
 def find_rule_files(root, mods=None):
@@ -907,7 +919,7 @@ def check_mod(rules, pkg, blocks, keep=50):
         other_version = []
         if not hits and "{version}" in e["re"]:  # seen with another version = wrong build installed?
             try:
-                any_rx = re.compile(e["re"].replace("{version}", r"[0-9][\w.\-]*"))
+                any_rx = re.compile(e["re"].replace("{version}", r"[0-9][\w.+\-]*"))
             except re.error:  # 0.4.4 (C3): e.g. a quantifier right after {version}; skip the other-version search
                 any_rx = None
             other_version = [ref(src, i, n, t) for i, n, t in all_lines(src) if any_rx.search(t)] if any_rx else []

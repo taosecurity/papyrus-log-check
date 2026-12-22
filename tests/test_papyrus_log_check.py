@@ -221,7 +221,19 @@ class TestRules(Base):
         table += [("1.0", plain + more, "version " + logged, plc.PASS) for more, logged in (
                       (r"\.\d+", "1.0.345"), (r"\.[0-9]+", "1.0.345"), (r"(\.\d+)?", "1.0.345"), (r"(?:\.\d+)?$", "1.0"),
                       (r"[.-]\d+", "1.0-7"), (r"-beta", "1.0-beta"), (r"\+build\d", "1.0+build2"), (r"_\d", "1.0_2"),
-                      (r"b", "1.0b"), (r"[a-z]?", "1.0b"), (r"\w*", "1.0b"))]
+                      (r"b", "1.0b"), (r"[a-z]?", "1.0b"), (r"\w*", "1.0b"),
+                      (r"\.(\d+)", "1.0.345"), (r"(?P<build>\.\d+)", "1.0.345"), (r"(-beta|\.\d+)", "1.0.5"),
+                      (r"(?:-beta)?(\.\d+)? ready", "1.0.5 ready"), (r"[a-z]?\.\d+", "1.0.345"),
+                      (r"-", "1.0-Started"), (r"-.*done", "1.0-setup done"))]
+        # or it says what stands before the version
+        table += [("1.0", r"TM: started, build \d+\.{version}", "build 7.1.0", plc.PASS),
+                  ("1.0", r"TM: started, game 2\.{version}", "game 2.1.0", plc.PASS),
+                  ("1.0", r"TM: started, game 2\.{version}", "game 2.1.0.1", plc.FAIL)]
+        # the version stands in the line more than once, or its digits also stand in another number
+        table += [("1.1", loose, "version 1.1.1", plc.FAIL), ("1.0", loose, "version 1.0.1.0", plc.FAIL),
+                  ("1.0", loose, "from 1.0.1 to 1.0.2", plc.FAIL), ("1.0", loose, "from 1.0.1 to 1.0", plc.PASS),
+                  ("1.0", plain + r", scale \d", "version 1.0, scale 1.000000", plc.PASS),
+                  ("1.0", plain + r", scale \d+\.\d+", "version 1.0.1, scale 1.000000", plc.FAIL)]
         table += [("1.0", plain + more, "version " + logged, plc.FAIL) for more, logged in (
                       (r"\.\d+", "1.0"), (r"\.\d+", "2.0.345"), (r"-beta", "1.0-rc1"),
                       # none of these goes on with a version, so the version still has to end there
@@ -235,6 +247,24 @@ class TestRules(Base):
                 self.assertEqual(rule["status"], status)
                 if regex in (plain, loose):
                     self.assertEqual(rule["other_version_count"], int(status == plc.FAIL))
+
+    def test_a_version_rule_that_says_not_this_version(self):
+        """0.6.2: a forbid rule for any other build has to find 1.0.1 and 1.0b too, not only 2.0."""
+        rx = plc.compile_re(r"version (?!{version})", {"version": "1.0", "_path": "x"}, "forbid 'x'")
+        found = [t for t in ("version 1.0", "version 1.0, ready", "version 1.0.1", "version 1.0b", "version 2.0") if rx.search(t)]
+        self.assertEqual(found, ["version 1.0.1", "version 1.0b", "version 2.0"])
+
+    def test_a_version_does_not_change_the_authors_regex(self):
+        """0.6.2: brackets without backslashes around {version} still load, and an error's position is the author's."""
+        rules = {"version": "1.0.0", "_path": "x"}
+        self.assertTrue(plc.compile_re("[MyMod {version}]", rules, "prefix").search("[10:00:02] [MyMod 1.0.0] ready"))
+        with self.assertRaisesRegex(ValueError, r"bad regex in prefix: .* at position 14\."):
+            plc.compile_re("MyMod {version} (ready", rules, "prefix")
+
+    def test_a_build_with_a_plus_is_shown_as_another_version(self):
+        """0.6.2: with text after {version}, the line of 1.0+build2 wasn't listed."""
+        rule = self.check_line("1.0", r"\[TM {version}\] ready", "TM: [TM 1.0+build2] ready")
+        self.assertEqual((rule["status"], rule["other_version_count"]), (plc.FAIL, 1))
 
     def check_line(self, version, regex, line):
         path = os.path.join(self.dir, "Papyrus.0.log")
