@@ -1626,9 +1626,11 @@ def run(args):
 
 
 def _run(args, opened):
-    if args.between and args.between[1].startswith("--"):   # Python 3.13's argparse takes the next option as END
-        raise ValueError(f"--between needs two regexes, but {args.between[1]} came after the first one. "
-                         f"Give START and END, for example --between \"run started\" \"run finished\".")
+    options = {"--" + name.replace("_", "-") for name in vars(args)}
+    for text in args.between or []:
+        if text.split("=")[0] in options:   # Python 3.13's argparse takes an option as START or END
+            raise ValueError(f"--between needs two regexes, START and END, but the option {text} came in place of one. "
+                             f"Give both, for example --between \"run started\" \"run finished\".")
     if args.prefix is not None or args.scripts is not None:
         return _run_prefix(args, opened)
     if args.since is not None or args.until is not None:

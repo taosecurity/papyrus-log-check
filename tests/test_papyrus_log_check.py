@@ -2718,9 +2718,11 @@ class TestPrefixMode(unittest.TestCase):
         self.refuses("--prefix", "x", "--between", "(a", "b", fragment="'(a' is a bad regex")
 
     def test_between_with_one_regex_is_refused(self):
-        # Python 3.13's argparse takes the next option as END; older ones stop with "expected 2 arguments"
+        # Python 3.13's argparse takes an option as START or END; older ones stop with "expected 2 arguments"
         self.three_zips()
-        for argv in (("--prefix", "x", "--between", "a", "--wide"), ("--between", "a", "--prefix", "x")):
+        for argv in (("--prefix", "x", "--between", "a", "--wide"), ("--between", "a", "--prefix", "x"),
+                     ("--prefix", "x", "--between", "--gaps", "60"), ("--prefix", "x", "--between", "--wide", "a"),
+                     ("--prefix", "x", "--between", "a", "--max-lines=3")):
             with self.subTest(argv=argv):
                 try:
                     code, _, err = self.go(*argv)
@@ -2728,6 +2730,13 @@ class TestPrefixMode(unittest.TestCase):
                     code, err = e.code, "--between needs two regexes"
                 self.assertEqual(code, 2)
                 self.assertIn("--between needs two regexes", err)
+
+    def test_between_takes_a_regex_that_starts_with_dashes(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip",
+                           log="[09:00:00] [MyMod] -- quest start --\n[09:00:40] [MyMod] -- quest done --\n")
+        code, _, err = self.go("--prefix", "[MyMod]", "--between", "-- quest start --", "-- quest done --")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([p["seconds"] for p in json.loads(self.report(".json"))["zips"][0]["pairs"]], [40])
 
     def test_normal_mode_still_uses_current_folder_for_root(self):
         z = make_zip(self.tmp.name)

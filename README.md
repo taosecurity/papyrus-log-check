@@ -376,7 +376,7 @@ Under the zip's lines, the text report shows each gap and each pair with its two
 
 - `--gaps SECONDS` lists each silence longer than SECONDS between two neighboring lines of the mod in one log (`--gaps 0` lists every silence above 0). All the `--prefix` and `--scripts` lines together count as one mod, so give one mod's names in each run. The time after the mod's last line is not a gap.
 - `--between START END` takes two regexes, in any letter case, and times each line that matches START to the next line in the same log that matches END. Every line with a time stamp counts, not only the mod's. A START that comes again before an END leaves the earlier one listed as `NO END`, and so does a START with no END after it. The same regex for both times one matching line to the next.
-- Times are clock time within one log file, and the game starts a new log at each restart. The clock runs while a save loads. A time that goes back counts as past midnight.
+- Times are clock time within one log file, and the game starts a new log at each restart. The clock runs while a save loads. The time on a log line has no date, so a time that goes back counts as past midnight, even when it was the PC's clock that was set back.
 - Neither option changes the exit code. A gap is information, not a failure. The JSON report has them in `gaps`, `pairs` and `starts_without_end` under each zip.
 
 ## Rule files
