@@ -1,7 +1,7 @@
 # AGENTS.md: papyrus-log-check for AI assistants
 
 Plain steps for an AI assistant helping someone use papyrus-log-check. Every command here was run once on
-papyrus-log-check 0.6.1 before release. The [README](README.md) has the full description.
+papyrus-log-check 0.6.2 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -22,12 +22,12 @@ it to judge whether a mod is "good": its report is a reading aid, not a verdict.
 
 ## 3. Install
 
-Download `papyrus-log-check-0.6.1.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
+Download `papyrus-log-check-0.6.2.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
 against the `.sha256` file:
 
-    certutil -hashfile papyrus-log-check-0.6.1.zip SHA256
+    certutil -hashfile papyrus-log-check-0.6.2.zip SHA256
 
-Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.6.1.zip.sha256` checks it.
+Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.6.2.zip.sha256` checks it.
 
 ## 4. Prove the install works
 
@@ -115,13 +115,17 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   per run; the time after its last line is not a gap). `--between START END` takes two regexes (any letter case) and
   looks at every time-stamped line, not only the mod's; a START with no END is listed as `NO END`. Both name a save
   loaded or made in between, and neither changes the exit code. `--max-lines` caps the lists in the text report;
-  the JSON has every one. Clock time includes loading time.
+  the JSON has every one. Clock time includes loading time. `[` and `]` have a meaning in a regex, so write the text
+  `[MyMod]` in START or END as `\[MyMod\]` (`--between "\[MyMod\] quest started" "\[MyMod\] quest finished"`); `--prefix`
+  is plain text. A START with no END is also counted on screen, as `1 starts without an end`.
 
 - See long lines whole: add `--wide`. Without it the text report cuts long script error and Windows event lines (and says
   so) and the screen cuts long FLAG lines. Prefix mode lines are always whole.
-  A Windows crash event names its faulting module when `events.txt` has that line; on screen it usually shows only
-  with `--wide`. In the JSON flag, `data.module` holds that line (up to 200 characters), not only the file name: it
-  starts with `Faulting module name:` and goes on with the file name, version and time stamp. The script error list
+  A Windows crash event names its faulting module when `events.txt` has that line, or a `P4:` line in a Windows
+  Error Reporting `APPCRASH` event; on screen a long FLAG line may need `--wide` to show it. In the JSON flag,
+  `data.module` holds a line (up to 200 characters), not only the file name: `Faulting module name:` and the file
+  name, then the version and time stamp when the event's own line has them (an `APPCRASH` event gives the name only).
+  `--max-lines` must be 0 or more (1 or more in the prefix mode). The script error list
   shows the first 10 kinds of error and warning, errors first (2 x `--max-lines`), and says how many more there are;
   the JSON has every one.
 

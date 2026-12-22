@@ -26,6 +26,7 @@ Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = usage, rule file or input err
 """
 
 import argparse
+import codecs
 import datetime
 import errno
 import hashlib
@@ -39,7 +40,7 @@ import zipfile
 _WINDOWS = os.name == "nt"  # Windows-only advice (the 260-character path limit)
 
 TOOL = "papyrus-log-check"
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 # Attribution (the author's request, 2026-11-11): in the report's first line, --version and the JSON.
 AUTHOR = "Richard Bejtlich"
 LICENSE_NAME = "MIT"
@@ -69,6 +70,10 @@ ERRLINE_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)\]\s+(error|warning):\s*(.*)$", re.
 TIME_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)\]")
 SUSPENDED_RE = re.compile(r"suspended stack|dumping stack", re.I)
 CRASH_RE = re.compile(r"(?:^|/)(?:crashlogs/[^/]+|crashlog[^/]*\.txt|crash-[^/]*\.log)$", re.I)
+# 0.6.2: Windows Error Reporting gives a crash as "Event Name: APPCRASH" and P1 to P9, and P4 is the faulting module's
+# file name. In other kinds of event (a hang, MoAppCrash) P4 is something else.
+APPCRASH_RE = re.compile(r":\s*APPCRASH$")
+P4_RE = re.compile(r"^P4\s*:\s*(\S.*)$")
 EVENT_HEAD_RE = re.compile(r"^====\s+(\S+)\s+(.+?)\s+ID\s+(\d+)\s*$")
 
 ZIP, FOLDER, LOG_FILE = "zip", "folder", "log file"
@@ -316,6 +321,8 @@ class Package:
     def text(self, norm_lower):
         self._check_case(norm_lower)
         raw = self._raw(self.entries[norm_lower][0])
+        if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):   # 0.6.2: "Unicode" in older Windows programs
+            return raw.decode("utf-16", errors="replace")
         for enc in ("utf-8-sig", "cp1252"):
             try:
                 return raw.decode(enc)
@@ -483,16 +490,22 @@ class Package:
         if key is None:
             return []
         out = []
+        appcrash = False   # the event being read is a Windows Error Reporting APPCRASH
         for line in self.text(key).splitlines():
             m = EVENT_HEAD_RE.match(line)
             if m:
+                appcrash = False
                 out.append({"time": m.group(1), "source": m.group(2), "id": int(m.group(3))})
             elif out and line.strip():
                 text = line.strip()
+                appcrash = appcrash or bool(APPCRASH_RE.search(text))
+                p4 = P4_RE.match(text) if appcrash else None
                 if "detail" not in out[-1]:
                     part = "detail"
                 elif text.startswith("Faulting module name:") and "module" not in out[-1]:
                     part = "module"   # 0.6.1: the DLL that crashed is on a later line than the application
+                elif p4 and "module" not in out[-1]:
+                    part, text = "module", "Faulting module name: " + p4.group(1)
                 else:
                     continue
                 out[-1][part] = text[:200]
@@ -883,12 +896,13 @@ def check_mod(rules, pkg, blocks, keep=50):
                 any_rx = re.compile(e["re"].replace("{version}", r"[0-9][\w.\-]*"))
             except re.error:  # 0.4.4 (C3): e.g. a quantifier right after {version}; skip the other-version search
                 any_rx = None
-            other_version = [ref(src, i, n, t) for i, n, t in all_lines(src) if any_rx.search(t)][:keep] if any_rx else []
+            other_version = [ref(src, i, n, t) for i, n, t in all_lines(src) if any_rx.search(t)] if any_rx else []
         res["rules"].append({"kind": "expect", "id": e["id"], "status": status, "min": need,
                              "always": bool(e.get("always")), "count": len(hits),
                              "pattern": fill(e["re"], rules), "means": e.get("means", ""),
                              "lines": [ref(src, *h) for h in hits[:keep]],
-                             "other_version_lines": other_version})
+                             "other_version_lines": other_version[:keep],
+                             "other_version_count": len(other_version)})   # 0.6.2: all of them, past keep too
 
     # order rules
     for seq in rules["order"]:
@@ -1121,8 +1135,11 @@ def text_report(data, max_lines, wide=False):
                 out.append(f"             ... and {x['count'] - len(shown)} more")
             if x.get("other_version_lines"):
                 out.append("             The same line was found with another version (was a different build installed?):")
-                for ln in x["other_version_lines"][:max_lines]:
+                shown = x["other_version_lines"][:max_lines]
+                for ln in shown:
                     out.append(f"             {fmt_line(ln)}")
+                if x["other_version_count"] > len(shown):   # 0.6.2: the list stopped here without a word
+                    out.append(f"             ... and {x['other_version_count'] - len(shown)} more")
         out.append("")
     if data.get("not_loaded"):
         out.append("Not loaded: these rule files were found under --root, but none of their plugins or DLLs is loaded,")
@@ -1605,7 +1622,8 @@ def _run_prefix(args, opened):
         else:
             print(one_line(f"  {z['name']}  {z['count']} lines"
                            + (f", {len(z['gaps'])} gaps over {args.gaps} s" if "gaps" in z else "")
-                           + (f", {len(z['pairs'])} pairs timed" if "pairs" in z else "")))
+                           + (f", {len(z['pairs'])} pairs timed" if "pairs" in z else "")
+                           + (f", {len(z['starts_without_end'])} starts without an end" if z.get("starts_without_end") else "")))
     print(f"Report: {base}.txt")
     print(f"JSON:   {base}.json")
     parts = [f"prefix {p}: {totals['by_prefix'][p]['lines']}" for p in prefixes]
@@ -1619,6 +1637,8 @@ def _run_prefix(args, opened):
         res += f", {totals['gaps']} gaps over {args.gaps} s"
     if between:
         res += f", {totals['pairs']} pairs timed"
+        if totals["starts_without_end"]:
+            res += f", {totals['starts_without_end']} starts without an end"
     if totals["zips_skipped"]:
         res += f", {totals['zips_skipped']} skipped"
     if left_out:
@@ -1648,6 +1668,8 @@ def _run(args, opened):
         raise ValueError("--since and --until belong to the prefix mode. Add --prefix TEXT or --scripts TEXT, or leave them out.")
     if args.gaps is not None or args.between is not None:
         raise ValueError("--gaps and --between belong to the prefix mode. Add --prefix TEXT or --scripts TEXT to name the mod, or leave them out.")
+    if args.max_lines is not None and args.max_lines < 0:
+        raise ValueError("--max-lines must be 0 or more (it caps the lines shown per rule in the text report).")
     root = os.path.abspath(args.root or ".")
     zpath = args.input
     if not zpath:
@@ -1895,9 +1917,9 @@ def _main(argv):
     ap.add_argument("--out", metavar="FOLDER",
                     help="This sets the output folder. Without it, the reports go into the out\\ folder next to this script, not the current folder.")
     ap.add_argument("--max-lines", type=int, default=None, metavar="N",
-                    help="This sets how many matching lines the text report shows per rule (default 5). "
+                    help="This sets how many matching lines the text report shows per rule (default 5; 0 or more). "
                          "The script error list shows the first 2 x N kinds of error and warning, errors first (default 10), and says how many more there are. "
-                         "In the prefix mode it caps the lines, gaps and pairs shown per zip (default: no cap; the JSON always holds them all).")
+                         "In the prefix mode it caps the lines, gaps and pairs shown per zip (1 or more; default: no cap; the JSON always holds them all).")
     ap.add_argument("--wide", action="store_true",
                     help="This shows every line whole. Without it, the text report cuts long script error and event lines "
                          "(and says so), and the summary on screen cuts long FLAG lines. "
@@ -1918,7 +1940,8 @@ def _main(argv):
                          "loaded or made in between (prefix mode only). It never changes the exit code.")
     ap.add_argument("--between", nargs=2, metavar=("START", "END"),
                     help="This times each line that matches the regex START to the next line in the same log that matches the regex END "
-                         "(prefix mode only; any letter case; any line in the log counts, not only the mod's).")
+                         "(prefix mode only; any letter case; any line in the log counts, not only the mod's). "
+                         "[ and ] have a meaning in a regex, so write the text [MyMod] as \\[MyMod\\].")
     ap.add_argument("--set-version", action="append", metavar="MOD=VERSION",
                     help="This checks a mod (project folder or mod name) as another version than its rule file says, "
                          "for rechecking older logs. You can repeat it.")

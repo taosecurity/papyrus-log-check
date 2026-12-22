@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
 """Tests for papyrus_log_check on small made-up logs, folders and zips (no game files needed)."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -267,7 +269,7 @@ class TestWide(Base):
     """0.6.0: --wide shows every line whole; without it the report says when it cut one."""
     NOTE = "Some lines in this report are cut short. Run again with --wide to see every line whole."
 
-    def go(self, message, detail, *argv, more=""):
+    def go(self, message, detail, *argv, more="", rules=RULES):
         import contextlib
         import io
         log = os.path.join(self.dir, "Papyrus.0.log")
@@ -282,14 +284,14 @@ class TestWide(Base):
             z.write(log, "Logs\\Script\\Papyrus.0.log")
             z.writestr("events.txt", f"==== 2026-01-02T03:00:00 Application Error ID 1000\n{detail}\n")
         self.out = tempfile.mkdtemp(dir=self.dir)
-        rules = dict(RULES, explain=[{"id": "script", "re": "error: TEST_Script"}])
+        rules = dict(rules, explain=[{"id": "script", "re": "error: TEST_Script"}])
         write_rules(self.root, "TestMod", rules)
         screen = io.StringIO()
         with contextlib.redirect_stdout(screen):
             plc.main([path, "--root", self.root, "--out", self.out] + list(argv))
         names = sorted(os.listdir(self.out))
         data = json.loads(read(os.path.join(self.out, names[0])))
-        del data["run"]
+        del data["run"], data["package"]["sha256"]   # each run makes its zip anew, and a zip holds the time
         return read(os.path.join(self.out, names[1])), data, screen.getvalue()
 
     def test_long_lines_are_cut_with_one_note_and_wide_shows_them_whole(self):
@@ -343,6 +345,56 @@ class TestWide(Base):
         self.assertEqual([f["data"].get("module") for f in events], [None, "Faulting module name: MadeUpPlugin.dll"])
         self.assertIn("stopped interacting with Windows.\n", report)
 
+    def test_the_other_version_list_says_how_many_lines_it_left_out(self):
+        """0.6.2: the list stopped at --max-lines, and the JSON's list at 50, without a word."""
+        rules = dict(RULES, order=[], expect=[{"id": "build", "re": "TEST: build {version}"}])
+        for lines, argv, left in ((5, (), 0), (20, (), 15), (60, (), 55), (60, ("--max-lines", "2"), 58),
+                                  (60, ("--max-lines", "100"), 10)):
+            with self.subTest(lines=lines, argv=argv):
+                more = "".join(f"[10:00:02] TEST: build 0.9.{i}\n" for i in range(lines))
+                report, data, _ = self.go("short", "short", *argv, more=more, rules=rules)
+                part = report.split("The same line was found with another version")[1].split("script errors:")[0]
+                self.assertEqual(part.count("TEST: build 0.9."), lines - left)
+                self.assertEqual(" more\n" in part, left > 0)
+                if left:
+                    self.assertIn(f"             ... and {left} more\n", part)
+                rule = data["mods"][0]["rules"][0]
+                self.assertEqual(rule["other_version_count"], lines)
+                self.assertEqual(len(rule["other_version_lines"]), min(lines, 50))
+
+    def test_a_negative_max_lines_is_refused_and_0_counts_every_line_it_leaves_out(self):
+        """0.6.2: -1 was accepted and dropped the last line of each list."""
+        for n in ("-1", "-5"):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = plc.main([make_zip(self.dir), "--root", self.root, "--out", self.out, "--max-lines", n])
+            self.assertEqual(code, 2)
+            self.assertIn("--max-lines must be 0 or more (it caps the lines shown per rule in the text report).", err.getvalue())
+            self.assertFalse(os.path.exists(self.out), "a refusal writes no report")
+        rules = dict(RULES, order=[], expect=[{"id": "build", "re": "TEST: build {version}"}, {"id": "one", "re": "TEST: step one"}])
+        report, _, _ = self.go("short", "short", "--max-lines", "0", more="[10:00:02] TEST: build 0.9\n", rules=rules)
+        self.assertEqual(report.count("... and 1 more\n"), 3)   # the other version, the expect rule and the explain rule
+        self.assertIn("... and 1 more kind(s)", report)
+
+    def test_an_appcrash_event_from_windows_error_reporting_names_its_faulting_module(self):
+        """0.6.2: such an event showed only its "Fault bucket" line. P4 is the module in an APPCRASH, not in a hang."""
+        def event(name, p4):
+            return ("==== 2026-01-02T04:00:00 Windows Error Reporting ID 1001\nFault bucket , type 0\n"
+                    f"Event Name: {name}\nResponse: Not available\n\nProblem signature:\nP1: Starfield.exe\n"
+                    f"P2: 1.0.0.0\nP3: 65000000\n{p4}P5: 2.0.0.0\n")
+        named = "Faulting module name: MadeUpPlugin.dll"
+        p4 = "P4: MadeUpPlugin.dll\n"
+        for name, line, module in (("APPCRASH", p4, named), ("APPCRASH", "", None), ("APPCRASH", "P4: \n", None),
+                                   ("AppHangB1", p4, None), ("MoAppCrash", p4, None)):
+            with self.subTest(name=name, line=line):
+                # the hang after it must not be read as part of the crash
+                report, data, _ = self.go("short", "short\n" + event(name, line) + event("AppHangB1", "P4: 1234\n"))
+                events = [f for f in data["flags"] if f["kind"] == "windows event"]
+                self.assertEqual([f["data"].get("module") for f in events], [None, module, None])
+                self.assertEqual(events[1]["data"]["detail"], "Fault bucket , type 0")
+                self.assertIn("ID 1001: Fault bucket , type 0" + (f"; {module}" if module else "") + "\n", report)
+                self.assertNotIn("P4:", report)
+
     def test_the_script_error_list_says_how_many_kinds_it_left_out(self):
         """0.6.1: the list stopped at twice --max-lines kinds of error without a word."""
         for kinds, argv, shown in ((10, (), 10), (14, (), 10), (14, ("--wide",), 10), (14, ("--max-lines", "2"), 4)):
@@ -373,6 +425,41 @@ class TestWide(Base):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             plc.main(["--help"])
         self.assertIn("kinds of error and warning, errors first", " ".join(out.getvalue().split()))
+
+
+class TestUtf16062(Base):
+    """0.6.2: a file saved as UTF-16 was read as text full of zero characters, so nothing in it was found."""
+
+    def package(self, enc, bom=b""):
+        def b(text):
+            return bom + text.encode(enc)
+        path = os.path.join(self.dir, "logs-20260102-030405-enc.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("manifest.json", b(json.dumps(MANIFEST)))
+            z.writestr("Papyrus.0.log", b(LOG1))
+            z.writestr("Plugins.txt", b(PLUGINS))
+            z.writestr("events.txt", b(EVENTS + "Faulting module name: MadeUpPl\u00fcgin.dll\n"))
+        with contextlib.closing(plc.Package(path)) as pkg:
+            return pkg, pkg.events(), plc.package_checks(pkg, [], set())
+
+    def test_utf16_files_read_the_same_as_utf8(self):
+        want, events, checks = self.package("utf-8")
+        self.assertEqual(events[0]["module"], "Faulting module name: MadeUpPl\u00fcgin.dll")
+        for enc, bom in (("utf-16-le", b"\xff\xfe"), ("utf-16-be", b"\xfe\xff")):
+            with self.subTest(enc=enc):
+                got, _, got_checks = self.package(enc, bom)
+                self.assertEqual(got_checks, checks)
+                self.assertEqual(got.manifest, want.manifest)
+                self.assertEqual(got.plugins, want.plugins)
+                self.assertEqual(got.logs, want.logs)
+
+    def test_a_utf16_file_cut_in_the_middle_of_a_character_keeps_the_rest(self):
+        path = os.path.join(self.dir, "cut.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("Papyrus.0.log", LOG0)
+            z.writestr("events.txt", (EVENTS + "x").encode("utf-16")[:-1])
+        with contextlib.closing(plc.Package(path)) as pkg:
+            self.assertEqual([e["detail"] for e in pkg.events()], ["Faulting application name: Starfield.exe"])
 
 
 class TestPlainInput(Base):
@@ -2747,12 +2834,20 @@ class TestPrefixMode(unittest.TestCase):
         txt = self.report()
         self.assertIn("  pairs: 2 timed (shortest 7 s, longest 90 s (1 min 30 s)), 2 starts without an end", txt)
         self.assertIn("  NO END for Papyrus.0.log:7  [09:03:00] [MyMod] offer posted", txt)
-        self.assertTrue(out.strip().splitlines()[-1].endswith(", 2 pairs timed"), out)
+        # 0.6.2: the screen counted the pairs only, so a quest that never ended showed in the report alone
+        self.assertIn("  logs-20260110-100000.zip  4 lines, 2 pairs timed, 2 starts without an end\n", out)
+        self.assertTrue(out.strip().splitlines()[-1].endswith(", 2 pairs timed, 2 starts without an end"), out)
 
     def test_between_with_one_pattern_twice_times_line_to_line(self):
         make_collector_zip(self.logs, "logs-20260110-100000.zip", log=self.STALL)
         self.go("--prefix", "[MyMod]", "--between", "step", "step")
         self.assertEqual([p["seconds"] for p in json.loads(self.report(".json"))["zips"][0]["pairs"]], [10, 180, 60])
+
+    def test_the_screen_leaves_out_a_count_of_0_starts_without_an_end(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log=self.STALL)
+        _, out, _ = self.go("--prefix", "[MyMod]", "--between", "step 1", "step 2")
+        self.assertTrue(out.strip().splitlines()[-1].endswith(", 1 pairs timed"), out)
+        self.assertNotIn("without an end", out)
 
     def test_timing_lists_follow_max_lines_and_no_option_adds_nothing(self):
         make_collector_zip(self.logs, "logs-20260110-100000.zip", log=self.STALL)
@@ -2760,7 +2855,8 @@ class TestPrefixMode(unittest.TestCase):
         self.assertIn("  ... and 2 more GAP (the JSON has every one)", self.report())
         self.out = os.path.join(self.tmp.name, "out2")
         self.go("--prefix", "[MyMod]")
-        self.assertNotIn("gap", self.report().lower())
+        lines = [ln for ln in self.report().lower().splitlines() if not ln.startswith("source: ")]   # it names the folder
+        self.assertNotIn("gap", "\n".join(lines))
         data = json.loads(self.report(".json"))
         self.assertFalse({"gaps_over", "between"} & set(data))
         self.assertFalse({"gaps", "pairs"} & (set(data["zips"][0]) | set(data["totals"])))

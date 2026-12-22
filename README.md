@@ -16,7 +16,7 @@ The release zip holds a made-up log and a rule file for a made-up mod called Exa
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   PASS       Example Beacon 1.0.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538.txt
@@ -53,7 +53,7 @@ python papyrus_log_check.py "C:\Users\<you>\Documents\My Games\Starfield\Logs\Sc
 The tool is one Python script that uses only Python's standard library, so there is nothing else to install. It needs Python 3.11 or newer and works on Windows and Linux (for example, on logs copied from a Steam Deck). It only reads: it never changes the logs or the rule files.
 
 1. Install Python 3.11 or newer (the newest version is a good choice) from [python.org](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type `python --version`. It should print a version number.
-2. Download `papyrus-log-check-0.6.1.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
+2. Download `papyrus-log-check-0.6.2.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
 3. Open the unpacked folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A Command Prompt window opens in that folder, ready for the commands in this README.
 4. Run the example command at the top of this page. It should print `PASS       Example Beacon 1.0.0`.
 
@@ -103,7 +103,7 @@ The release zip has a made-up log, `examples\starter-pack-sample.log`, with one 
 
 ```
 > python papyrus_log_check.py examples\starter-pack-sample.log --rules rules\papyrus-runtime-errors.logrules.json --rules rules\papyrus-scripts-and-properties.logrules.json --rules rules\papyrus-saves-and-load.logrules.json
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 starter-pack-sample.log
   FOUND      Papyrus runtime errors 1.0.0
   FOUND      Papyrus saves and engine load 1.0.0
@@ -173,7 +173,7 @@ Copy it, change `mod`, `version`, `plugins`, `prefix` and the patterns to your o
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\starter-mymod.logrules.json
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN   My Mod 0.1.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538-2.txt
@@ -190,12 +190,14 @@ You can give it any of these three kinds of input:
 | A folder (for example `Logs\Script`) | It reads every `Papyrus.N.log` in the folder and its subfolders, oldest first. It skips logs in `User\` folders. |
 | A zip | It reads the zip the same way as a folder. It reads the zip in memory and unpacks nothing. |
 
+A text file in the input that was saved as UTF-16 with a byte order mark (Windows programs often call this "Unicode") is read too. A rule file must be UTF-8.
+
 A folder or zip may also hold these files:
 
 - **`plugins.txt`** is the game's plugin list. When it is there, a mod whose plugin isn't active is shown as NOT LOADED and isn't checked. When it is missing, a mod's own `.esm` plugins aren't looked up, so a mod is never shown as NOT LOADED because of them, and the report says so (official masters are still checked as below). A rule file whose only plugins are official masters always counts as active, because the game loads them without listing them there: `Starfield.esm`, the DLC masters (`Constellation.esm`, `OldMars.esm`, `ShatteredSpace.esm`), the `SFBGS*.esm` updates and `BlueprintShips-<official>.esm`. When the input is a collector package whose manifest lists the Data folder's plugins (`listing.dataPlugins`), an official master that isn't in that list doesn't count (`Starfield.esm` always does). In a file that also names other plugins, only those are looked up.
 - **The collector's lists** in `manifest.json` (`listing.dataPlugins` and `listing.sfsePluginDlls`) are used as above. A Data plugin list without `Starfield.esm` counts as no list, and so do both empty lists when the collector didn't find the game folder (an empty `gamePath`), a `listing` that isn't an object, and a `dataPlugins` or `sfsePluginDlls` value that is missing or isn't a list. Stray .dll files in the input never stand in for a list the manifest lacks. Entries may be `{"name": ...}` objects or plain names, a path is cut to its file name, and an entry with no file name is skipped.
 - **Crash logs** (`Crashlog*.txt`, `crash-*.log`, or files in a `crashlogs` folder) are listed as FLAG lines.
-- **`events.txt`** holds Windows crash and hang events that a log collector saved, and each one is listed as a FLAG line. Each event starts with a line such as `==== 2026-11-22T19:20:00 Application Error ID 1000`, followed by the event's text. Text before the first such line is ignored. The module that crashed is found by its English label, `Faulting module name:`.
+- **`events.txt`** holds Windows crash and hang events that a log collector saved, and each one is listed as a FLAG line. Each event starts with a line such as `==== 2026-11-22T19:20:00 Application Error ID 1000`, followed by the event's text. Text before the first such line is ignored. The module that crashed is found by its English label, `Faulting module name:`, which an `Application Error` event has. A `Windows Error Reporting` event for a crash (a line that ends in `: APPCRASH`) names the module on its `P4:` line instead, and the report shows it with the same label, without a version.
 - **An SFSE plugin's own log** is checked when a rule file names it in `logs`.
 
 ## Running it
@@ -215,7 +217,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--mods A,B` | With `--root`, this checks only the project folders you name. |
 | `--logs-dir FOLDER` | When no INPUT is given, this checks the newest `.zip` in the folder. "Newest" goes by the `yyyymmdd-hhmmss` stamp in the file name, or else by file time. The environment variable `PAPYRUS_LOG_CHECK_LOGS` does the same. |
 | `--out FOLDER` | This sets where the reports go. Without it, the reports go into the `out\` folder next to the script (the tool's own folder), not the folder you ran the command from. |
-| `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. The script error list shows the first 2 x N kinds of error and warning, errors first (10 by default), and says how many more there are; the JSON report holds every kind. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
+| `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. Each list that leaves lines out says how many more there are. In the normal mode N must be 0 or more (0 shows none), and in the prefix mode 1 or more. The script error list shows the first 2 x N kinds of error and warning, errors first (10 by default), and says how many more there are; the JSON report holds every kind. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
 | `--wide` | This shows every line whole (see "Long lines" below). In the prefix mode it changes nothing, because those lines are already whole. |
 | `--set-version MyMod=0.9.1` | This checks a mod as another version than its rule file says (give the mod name or project folder). It is for rechecking older logs, and you can repeat it. When the log was written by yet another version, a rule with `{version}` FAILs, and the report shows the version the log has. |
 | `--verbose` | This prints a troubleshooting log on stderr (see below). |
@@ -224,10 +226,10 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--scripts TEXT` | This turns on the prefix mode for a mod's scripts: TEXT is the start of their names, such as `TIDE_`. You can use it with `--prefix`. |
 | `--since YYYY-MM-DD`, `--until YYYY-MM-DD` | In the prefix mode, these leave out zips made before or after that day. Both days are included. |
 | `--gaps SECONDS` | In the prefix mode, this lists every silence longer than SECONDS between two of the mod's lines (see "Time the gaps between a mod's lines"). |
-| `--between START END` | In the prefix mode, this times each line that matches the regex START to the next line that matches the regex END. |
+| `--between START END` | In the prefix mode, this times each line that matches the regex START to the next line that matches the regex END. `[` and `]` have a meaning in a regex, so the text `[MyMod]` is written `\[MyMod\]`. |
 | `--version` | This prints the version and license, then exits. |
 
-When a rule with `{version}` finds nothing, the report also shows the same line logged with any other version. That usually means a different build was installed.
+When a rule with `{version}` finds nothing, the report also shows the same line logged with any other version. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
 
 Each run writes two files, named after the input's time stamp and the time of the run, so nothing is ever overwritten. A second run in the same second gets `-2` added, as in the starter example above.
 
@@ -254,7 +256,7 @@ With `--root`, a rule file that can't be read at all is skipped and listed as SK
 
 ### Long lines
 
-The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and its `Faulting module name:` line, which names the module that crashed. The summary on screen cuts a long FLAG line at 120, which usually ends before the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
+The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and the line that names the module that crashed (`Faulting module name:`). The summary on screen cuts a long FLAG line at 120, which usually ends before the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
 
 ```
 > python papyrus_log_check.py Papyrus.0.log --rules examples\example-quest.logrules.json
@@ -282,7 +284,7 @@ A quest mod can write one log line for each stage it sets, from its quest script
 
 ```
 > python papyrus_log_check.py examples\example-quest.log --rules examples\example-quest.logrules.json
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 example-quest.log
   PASS       Tidewater Errand 1.0.0
 Report: ...\out\logcheck-20261124-123228-run20261124-123230.txt
@@ -329,7 +331,7 @@ This run searches three made-up collector zips for the made-up mod Tidewater Err
 
 ```
 > python papyrus_log_check.py --logs-dir D:\TestLogs --prefix "[TIDE]" --scripts TIDE_ --since 2026-11-20 --until 2026-11-23
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\TestLogs, 2026-11-20 to 2026-11-23
   StarfieldLogs-20261120-101500.zip  1 lines
   StarfieldLogs-20261122-190000.zip  2 lines
@@ -358,7 +360,7 @@ When a mod seems to stall, two more options of the prefix mode show where the ti
 
 ```
 > python papyrus_log_check.py --logs-dir D:\StallLogs --prefix "[TIDE]" --gaps 60 --between "quest started" "copper delivered"
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\StallLogs, any to any
   StarfieldLogs-20261122-190000.zip  3 lines, 1 gaps over 60 s, 1 pairs timed
 Report: ...\out\prefix-run20261221-233226.txt
@@ -378,9 +380,19 @@ Under the zip's lines, the text report shows each gap and each pair with its two
 ```
 
 - `--gaps SECONDS` lists each silence longer than SECONDS between two neighboring lines of the mod in one log (`--gaps 0` lists every silence above 0). All the `--prefix` and `--scripts` lines together count as one mod, so give one mod's names in each run. The time after the mod's last line is not a gap.
-- `--between START END` takes two regexes, in any letter case, and times each line that matches START to the next line in the same log that matches END. Every line with a time stamp counts, not only the mod's. A START that comes again before an END leaves the earlier one listed as `NO END`, and so does a START with no END after it. The same regex for both times one matching line to the next.
+- `--between START END` takes two regexes, in any letter case, and times each line that matches START to the next line in the same log that matches END. Every line with a time stamp counts, not only the mod's. A START that comes again before an END leaves the earlier one listed as `NO END`, and so does a START with no END after it. The same regex for both times one matching line to the next. When a START has no END, the zip's line on screen and `RESULT:` say how many, as `1 starts without an end`.
 - Times are clock time within one log file, and the game starts a new log at each restart. The clock runs while a save loads. The time on a log line has no date, so a time that goes back counts as past midnight, even when it was the PC's clock that was set back.
 - Neither option changes the exit code. A gap is information, not a failure. The JSON report has them in `gaps`, `pairs` and `starts_without_end` under each zip.
+
+`[` and `]` have a meaning in a regex: without backslashes, `[MyMod]` matches any one of the letters M, y, o and d, not the text `[MyMod]`. Put a backslash before each bracket in START and END (`--prefix` is plain text and needs none). This run on a made-up log works the same in Command Prompt and PowerShell:
+
+```
+> python papyrus_log_check.py --logs-dir D:\MyModLogs --prefix "[MyMod]" --between "\[MyMod\] quest started" "\[MyMod\] quest finished"
+...
+RESULT: FOUND, 3 lines in 1 of 1 zips (prefix [MyMod]: 3), 1 pairs timed
+```
+
+The same run without the backslashes finds the 3 lines but ends with `0 pairs timed`.
 
 ## Rule files
 
@@ -449,7 +461,7 @@ For example, [`examples/example-quiet.logrules.json`](examples/example-quiet.log
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-quiet.logrules.json
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN (2 found) Example Quiet 0.2.0
 Report: ...\out\logcheck-20261109-095824-run20261122-191459.txt
@@ -482,8 +494,8 @@ The log says what was read (the input, how many logs, plugins.txt, the manifest)
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
-papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
-log: papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
+papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+log: papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
 log: arguments: examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
 log: input: log file examples\Papyrus.0.log: 1 files, 1 Papyrus log(s), plugins.txt none, manifest none
 log: rule file examples\example-beacon.logrules.json: mod Example Beacon 1.0.0, 3 expect, 1 forbid, 1 order, 0 explain rule(s)
@@ -503,7 +515,7 @@ These are known and left as they are. None of them changes a result in normal us
 - On stderr, an error message escapes control characters but does not join a line break inside a zip entry name, so a made-up entry name can add a line to an error message. The report and stdout don't have this.
 - The `--log` check that the file isn't an input compares real paths in the letter case of the system. On a case-insensitive Linux or macOS drive, or with a hard link, it can miss that `--log` names an input.
 - Two Papyrus logs with the same name in different subfolders show under one name, and their counts are added. A collector zip or a game log folder holds one log of each name.
-- A negative `--max-lines` in the normal mode is accepted and shows fewer lines. `"min": true` in a rule counts as a minimum of 1.
+- `"min": true` in a rule counts as a minimum of 1.
 - A `manifest.json` nested about 990 levels deep stops the run with exit code 2 and "This is a bug". No collector writes such a file.
 - A quantifier right after `{version}` in a rule skips the search for the same line with another version, without a message.
 

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.2 (unreleased)
+
+### What's new
+
+This release fixes things the tool already does: it names the crashed module for a Windows Error Reporting crash, reads files saved as UTF-16, and says what it left out.
+
+### Example
+
+A made-up collector zip whose `events.txt`, saved as UTF-16, holds a Windows Error Reporting crash event:
+
+    > python papyrus_log_check.py StarfieldLogs-20261122-193000.zip --rules examples\example-quest.logrules.json
+
+0.6.1 showed no FLAG line for it. Now the screen shows:
+
+      FLAG       windows event: 2026-11-22T19:20:00 Windows Error Reporting ID 1001: Fault bucket , type 0; Faulting module name: MadeUpPlugin.dll
+
+### Fixes
+
+- A `Windows Error Reporting` event for a crash (`APPCRASH`) now names its faulting module, from its `P4:` line, in the report and in `data.module`. 0.6.1 has the bug: it showed only the event's first line.
+- A text file in the input saved as UTF-16 with a byte order mark is now read. 0.6.1 has the bug: it showed no event from such an `events.txt`, found no line of a mod in such a Papyrus log, called a listed plugin `missing` with such a `Plugins.txt`, and ignored such a `manifest.json` and its warnings.
+- The "found with another version" list now says how many lines it left out, and the JSON has the full count in a new key, `other_version_count`. 0.6.1 has the bug: the list stopped without a word.
+- A negative `--max-lines` in the normal mode is now refused with exit code 2. 0.6.1 has the bug: it accepted the number and showed fewer lines.
+- In the prefix mode, the screen now says how many starts of `--between` have no end. 0.6.1 has the bug: its screen counted only the pairs.
+- The README, AGENTS.md and `--help` now say that `[` and `]` in a `--between` regex need backslashes.
+
 ## 0.6.1 (2026-12-22)
 
 ### What's new
