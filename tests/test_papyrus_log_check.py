@@ -95,6 +95,10 @@ def write_rules(root, project, rules):
         json.dump(rules, f)
 
 
+FOUND_WITHOUT_PREFIX = ("   Mod log lines: none. No line matched this rule file's prefix, but a rule below found a line "
+                        "(see which mod and version wrote it).\n")
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -161,6 +165,25 @@ class TestRules(Base):
         self.assertEqual(setup["status"], plc.FAIL)
         self.assertEqual(len(setup["other_version_lines"]), 2)  # the 1.2.0 lines are shown as a hint
         self.assertIn("version 1.2.0", setup["other_version_lines"][0]["text"])
+
+    def test_a_longer_version_is_another_version(self):
+        """0.6.2: a rule for 0.9.1 passed on the line of 0.9.10, and one for 1.0 on the line of 1.0.1."""
+        for version, logged, status in (("0.9.1", "0.9.10", plc.FAIL), ("1.0", "1.0.1", plc.FAIL),
+                                        ("0.9.1", "0.9.1", plc.PASS), ("1.0", "1.0.", plc.PASS),
+                                        ("1.0", "1.0: 3 of 3", plc.PASS), ("", "1.0", plc.PASS)):
+            with self.subTest(version=version, logged=logged):
+                write_rules(self.root, "TestMod", {
+                    "mod": "Test Mod", "version": version, "plugins": ["TestMod.esm"], "prefix": "TM:",
+                    "expect": [{"id": "started", "re": "TM: started, version {version}", "always": True}]})
+                rules = plc.load_rules(os.path.join(self.root, "TestMod", "testplan", "logrules.json"))
+                path = os.path.join(self.dir, "Papyrus.0.log")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(f"[10:00:02] TM: started, version {logged}\n")
+                pkg = plc.Package(path)
+                res = plc.check_mod(rules, pkg, plc.error_blocks(pkg))
+                rule = res["rules"][0]
+                self.assertEqual((res["status"], rule["status"]), (status, status))
+                self.assertEqual(rule["other_version_count"], 1 if status == plc.FAIL else 0)
 
     def test_set_version_override(self):
         z = make_zip(self.dir)
@@ -376,12 +399,33 @@ class TestWide(Base):
                 with contextlib.redirect_stdout(io.StringIO()):
                     plc.main([path, "--rules", os.path.join(self.root, "TestMod", "testplan", "logrules.json"), "--out", out])
                 report = read(os.path.join(out, sorted(os.listdir(out))[1]))
-                self.assertEqual("   Mod log lines: none for version 1.2.0. Another version logged the lines listed "
-                                 "under the rules below.\n" in report, seen)
+                self.assertEqual(FOUND_WITHOUT_PREFIX in report, seen)
                 self.assertEqual("   Mod log lines: none. The mod never logged" in report, not seen)
                 self.assertEqual("The same line was found with another version" in report, seen)
                 self.assertEqual("[TM 0.9.0] ready" in report, seen)
                 self.assertEqual("rules are NOT SEEN, and its scripts logged no errors" in report, not seen)
+
+    def test_the_report_does_not_say_never_logged_above_a_line_that_a_rule_found(self):
+        """0.6.2: no line has the prefix, but an expect rule found one. The report says that and names no culprit."""
+        for name, prefix, regex, line, status in (
+                ("another mod's line", "TEST:", "started, version {version}", "OtherMod started, version 2.1", "NOT SEEN"),
+                ("another build's line", "\\[TM {version}\\]", "quest started", "[TM 0.9.0] quest started", "PASS")):
+            with self.subTest(name):
+                write_rules(self.root, "TestMod", {
+                    "mod": "Test Mod", "version": "1.2.0", "plugins": ["TestMod.esm"], "prefix": prefix,
+                    "expect": [{"id": "started", "re": regex, "always": True}]})
+                path = os.path.join(self.dir, "Papyrus.0.log")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(f"[10:00:02] {line}\n")
+                out = tempfile.mkdtemp(dir=self.dir)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    plc.main([path, "--rules", os.path.join(self.root, "TestMod", "testplan", "logrules.json"), "--out", out])
+                report = read(os.path.join(out, sorted(os.listdir(out))[1]))
+                self.assertIn(f"== Test Mod 1.2.0: {status}\n", report)
+                self.assertIn(FOUND_WITHOUT_PREFIX, report)
+                self.assertNotIn("never logged,", report)
+                self.assertNotIn("Another version logged", report)
+                self.assertIn(line, report)
 
     def test_a_negative_max_lines_is_refused_and_0_counts_every_line_it_leaves_out(self):
         """0.6.2: -1 was accepted and dropped the last line of each list."""

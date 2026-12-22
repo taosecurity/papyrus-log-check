@@ -423,12 +423,12 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 
 | Field | What it means |
 |---|---|
-| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN. |
+| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1 is from another version. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN. |
 | `plugins` | These are the mod's plugin files. If none of them is active in plugins.txt, the mod is NOT LOADED. `Starfield.esm` always counts as active, so a rule file about the game's own messages names it as its only plugin. The other official masters (the DLC, `SFBGS*.esm` and `BlueprintShips-<official>.esm`) count the same way when their file is in Data, so a rule file about a DLC's own messages names that DLC's master. In a rule file that also names other plugins or DLLs, official masters don't count: one of the others must be loaded. |
 | `dlls` | These are the DLL names of an SFSE plugin. Without a DLL listing, `.dll` files in the input count as installed. Give `plugins`, `dlls` or both. |
 | `logs` | These are log file names to check instead of the Papyrus logs, for example `["my_sfse_plugin.log"]`. |
 | `names` | These are words to look for in the input's name. A match shows as "named in note" in the summary. |
-| `prefix` | This required regex matches the mod's own log lines. If nothing matches anywhere, the mod never logged. With `{version}` in it, the lines of another build don't count as the mod's, so an `always` rule is NOT SEEN for a wrong build, not a FAIL. |
+| `prefix` | This required regex matches the mod's own log lines. If nothing matches anywhere, the mod never logged. With `{version}` in it, the lines of another build don't count as the mod's, so an `always` rule doesn't FAIL for a wrong build: it is NOT SEEN, or even PASS when its own regex matches the other build's line. |
 | `scripts` | This regex matches the mod's script names. Papyrus errors whose message or stack matches it count as the mod's errors. |
 | `expect` | These are lines that should appear. Each has an `id`, a regex `re`, an optional `min` (default 1) and an optional `always` (the line must appear whenever the mod logged at all; it must be `true` or `false` without quotes). |
 | `order` | Each entry lists `expect` ids whose first lines must appear in that order. |

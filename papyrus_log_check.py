@@ -654,6 +654,8 @@ def fill(pattern, rules):
 
 
 def compile_re(pattern, rules, where, flags=0):
+    if rules.get("version"):   # 0.6.2: 1.0 also matched the start of 1.0.1, and 0.9.1 the start of 0.9.10
+        pattern = pattern.replace("{version}", r"{version}(?![0-9]|\.[0-9])")
     try:
         return re.compile(fill(pattern, rules), flags)
     except re.error as e:
@@ -1096,9 +1098,10 @@ def text_report(data, max_lines, wide=False):
                        f"last {r['last_prefix']['log']}:{r['last_prefix']['line']})")
         elif explain_only:
             out.append("   Lines read: none. No line matched this rule file's prefix.")
-        elif any(x.get("other_version_lines") for x in r["rules"]):   # 0.6.2: "never logged" was wrong here
-            out.append(f"   Mod log lines: none for version {r['version']}. Another version logged the lines listed "
-                       "under the rules below.")
+        elif any(x["kind"] == "expect" and (x["lines"] or x["other_version_lines"]) for x in r["rules"]):
+            # 0.6.2: "never logged" was wrong here. Whose line it is can't be known: another build's or another mod's.
+            out.append("   Mod log lines: none. No line matched this rule file's prefix, but a rule below found a line "
+                       "(see which mod and version wrote it).")
         else:
             out.append("   Mod log lines: none. The mod never logged, so its features were probably not tested, or logging is off.")
             if (r["rules"] and all(x["status"] == NOT_SEEN for x in r["rules"])
