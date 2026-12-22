@@ -39,7 +39,7 @@ import zipfile
 _WINDOWS = os.name == "nt"  # Windows-only advice (the 260-character path limit)
 
 TOOL = "papyrus-log-check"
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 # Attribution (the author's request, 2026-11-11): in the report's first line, --version and the JSON.
 AUTHOR = "Richard Bejtlich"
 LICENSE_NAME = "MIT"
@@ -487,10 +487,17 @@ class Package:
             m = EVENT_HEAD_RE.match(line)
             if m:
                 out.append({"time": m.group(1), "source": m.group(2), "id": int(m.group(3))})
-            elif out and line.strip() and "detail" not in out[-1]:
-                out[-1]["detail"] = line.strip()[:200]
-                if len(line.strip()) > 200:
-                    out[-1]["whole"] = line.strip()   # 0.6.0: for --wide; package_checks takes it out again
+            elif out and line.strip():
+                text = line.strip()
+                if "detail" not in out[-1]:
+                    part = "detail"
+                elif text.startswith("Faulting module name:") and "module" not in out[-1]:
+                    part = "module"   # 0.6.1: the DLL that crashed is on a later line than the application
+                else:
+                    continue
+                out[-1][part] = text[:200]
+                if len(text) > 200:   # 0.6.0: for --wide; package_checks takes it out again
+                    out[-1].setdefault("whole", {})[part] = text
         return out
 
     def stamp(self):
@@ -978,9 +985,10 @@ def package_checks(pkg, blocks, our_blocks_ids):
     for e in pkg.events():
         whole = e.pop("whole", None)
         head = f"{e['time']} {e['source']} ID {e['id']}: "
-        flags.append({"kind": "windows event", "text": head + e.get("detail", ""), "data": e})
+        parts = {k: e[k] for k in ("detail", "module") if k in e}
+        flags.append({"kind": "windows event", "text": head + "; ".join(parts.values()), "data": e})
         if whole:
-            flags[-1]["_whole"] = head + whole   # not part of the JSON: _run takes it out before writing
+            flags[-1]["_whole"] = head + "; ".join({**parts, **whole}.values())   # not part of the JSON: _run takes it out before writing
     susp = [ref(pkg, i, n, t) for i, n, t in all_lines(pkg) if SUSPENDED_RE.search(t)]
     if susp:
         flags.append({"kind": "suspended stacks", "text": f"{len(susp)} line(s), first {susp[0]['log']}:{susp[0]['line']}",
@@ -1098,6 +1106,9 @@ def text_report(data, max_lines, wide=False):
                     if g["frame"]:
                         out.append(f"                at {cut(g['frame'])}")
                     out.append(f"                first {g['first']['log']}:{g['first']['line']}")
+                left = len(x["groups"]) - len(x["groups"][:max_lines * 2])
+                if left:   # 0.6.1: the list stopped here without a word
+                    out.append(f"             ... and {left} more kind(s) (the JSON has every one)")
                 continue
             if x.get("means") and x["status"] != PASS:
                 out.append(f"             ({x['means']})")
@@ -1885,10 +1896,12 @@ def _main(argv):
                     help="This sets the output folder. Without it, the reports go into the out\\ folder next to this script, not the current folder.")
     ap.add_argument("--max-lines", type=int, default=None, metavar="N",
                     help="This sets how many matching lines the text report shows per rule (default 5). "
+                         "The script error list shows the first 2 x N kinds of error (default 10) and says how many more there are. "
                          "In the prefix mode it caps the lines, gaps and pairs shown per zip (default: no cap; the JSON always holds them all).")
     ap.add_argument("--wide", action="store_true",
                     help="This shows every line whole. Without it, the text report cuts long script error and event lines "
                          "(and says so), and the summary on screen cuts long FLAG lines. "
+                         "It does not lengthen the script error list (see --max-lines). "
                          "It changes nothing in the prefix mode, whose lines are already whole.")
     ap.add_argument("--prefix", action="append", metavar="TEXT",
                     help="This turns on the prefix mode: it lists every line that holds TEXT (plain text, any letter case, "

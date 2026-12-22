@@ -16,7 +16,7 @@ The release zip holds a made-up log and a rule file for a made-up mod called Exa
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   PASS       Example Beacon 1.0.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538.txt
@@ -53,7 +53,7 @@ python papyrus_log_check.py "C:\Users\<you>\Documents\My Games\Starfield\Logs\Sc
 The tool is one Python script that uses only Python's standard library, so there is nothing else to install. It needs Python 3.11 or newer and works on Windows and Linux (for example, on logs copied from a Steam Deck). It only reads: it never changes the logs or the rule files.
 
 1. Install Python 3.11 or newer (the newest version is a good choice) from [python.org](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type `python --version`. It should print a version number.
-2. Download `papyrus-log-check-0.6.0.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
+2. Download `papyrus-log-check-0.6.1.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
 3. Open the unpacked folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A Command Prompt window opens in that folder, ready for the commands in this README.
 4. Run the example command at the top of this page. It should print `PASS       Example Beacon 1.0.0`.
 
@@ -103,7 +103,7 @@ The release zip has a made-up log, `examples\starter-pack-sample.log`, with one 
 
 ```
 > python papyrus_log_check.py examples\starter-pack-sample.log --rules rules\papyrus-runtime-errors.logrules.json --rules rules\papyrus-scripts-and-properties.logrules.json --rules rules\papyrus-saves-and-load.logrules.json
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 starter-pack-sample.log
   FOUND      Papyrus runtime errors 1.0.0
   FOUND      Papyrus saves and engine load 1.0.0
@@ -173,7 +173,7 @@ Copy it, change `mod`, `version`, `plugins`, `prefix` and the patterns to your o
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\starter-mymod.logrules.json
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN   My Mod 0.1.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538-2.txt
@@ -214,7 +214,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--mods A,B` | With `--root`, this checks only the project folders you name. |
 | `--logs-dir FOLDER` | When no INPUT is given, this checks the newest `.zip` in the folder. "Newest" goes by the `yyyymmdd-hhmmss` stamp in the file name, or else by file time. The environment variable `PAPYRUS_LOG_CHECK_LOGS` does the same. |
 | `--out FOLDER` | This sets where the reports go. Without it, the reports go into the `out\` folder next to the script (the tool's own folder), not the folder you ran the command from. |
-| `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
+| `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. The script error list shows the first 2 x N kinds of error (10 by default) and says how many more there are; the JSON report holds every kind. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
 | `--wide` | This shows every line whole (see "Long lines" below). In the prefix mode it changes nothing, because those lines are already whole. |
 | `--set-version MyMod=0.9.1` | This checks a mod as another version than its rule file says (give the mod name or project folder). It is for rechecking older logs, and you can repeat it. When the log was written by yet another version, a rule with `{version}` FAILs, and the report shows the version the log has. |
 | `--verbose` | This prints a troubleshooting log on stderr (see below). |
@@ -253,7 +253,7 @@ With `--root`, a rule file that can't be read at all is skipped and listed as SK
 
 ### Long lines
 
-The text report cuts a long script error message, or the `at` line under it, at 160 characters, and the text of a Windows event at 200. The summary on screen cuts a long FLAG line at 120. A report that cut something says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
+The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and its `Faulting module name:` line, which names the module that crashed. The summary on screen cuts a long FLAG line at 120, which usually ends before the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
 
 ```
 > python papyrus_log_check.py Papyrus.0.log --rules examples\example-quest.logrules.json
@@ -273,13 +273,15 @@ Some lines in this report are cut short. Run again with --wide to see every line
              1x error: Property DeliveryMarkerReference on script TWE:ErrandQuestScript attached to TWE_ErrandQuest (0100080A) cannot be bound because alias DeliveryMarker on quest TWE_ErrandQuest is not the right type
 ```
 
+The script error list is a separate limit: it shows the first 10 kinds of error (2 x `--max-lines`) and ends with `... and N more kind(s) (the JSON has every one)` when it leaves some out. `--wide` doesn't lengthen it; a larger `--max-lines` does.
+
 ## Check a quest's stages
 
 A quest mod can write one log line for each stage it sets, from its quest script or a stage fragment, such as `Debug.Trace("[TWE] stage 20: letter read")`. A rule file then proves which stages the tester reached, and the `order` rule proves that they came in the right order. [`examples/example-quest.logrules.json`](examples/example-quest.logrules.json) does this for a made-up mod, Tidewater Errand, whose quest has stages 10, 20 and 30, and [`examples/example-quest.log`](examples/example-quest.log) is a made-up log of one good run. Both are in the `examples` folder of the release zip and of the repository. This is a real run on them:
 
 ```
 > python papyrus_log_check.py examples\example-quest.log --rules examples\example-quest.logrules.json
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 example-quest.log
   PASS       Tidewater Errand 1.0.0
 Report: ...\out\logcheck-20261124-123228-run20261124-123230.txt
@@ -326,7 +328,7 @@ This run searches three made-up collector zips for the made-up mod Tidewater Err
 
 ```
 > python papyrus_log_check.py --logs-dir D:\TestLogs --prefix "[TIDE]" --scripts TIDE_ --since 2026-11-20 --until 2026-11-23
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\TestLogs, 2026-11-20 to 2026-11-23
   StarfieldLogs-20261120-101500.zip  1 lines
   StarfieldLogs-20261122-190000.zip  2 lines
@@ -355,7 +357,7 @@ When a mod seems to stall, two more options of the prefix mode show where the ti
 
 ```
 > python papyrus_log_check.py --logs-dir D:\StallLogs --prefix "[TIDE]" --gaps 60 --between "quest started" "copper delivered"
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\StallLogs, any to any
   StarfieldLogs-20261122-190000.zip  3 lines, 1 gaps over 60 s, 1 pairs timed
 Report: ...\out\prefix-run20261221-233226.txt
@@ -446,7 +448,7 @@ For example, [`examples/example-quiet.logrules.json`](examples/example-quiet.log
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-quiet.logrules.json
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN (2 found) Example Quiet 0.2.0
 Report: ...\out\logcheck-20261109-095824-run20261122-191459.txt
@@ -479,8 +481,8 @@ The log says what was read (the input, how many logs, plugins.txt, the manifest)
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
-papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
-log: papyrus-log-check 0.6.0 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
+papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+log: papyrus-log-check 0.6.1 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
 log: arguments: examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
 log: input: log file examples\Papyrus.0.log: 1 files, 1 Papyrus log(s), plugins.txt none, manifest none
 log: rule file examples\example-beacon.logrules.json: mod Example Beacon 1.0.0, 3 expect, 1 forbid, 1 order, 0 explain rule(s)

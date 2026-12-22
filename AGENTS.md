@@ -1,7 +1,7 @@
 # AGENTS.md: papyrus-log-check for AI assistants
 
 Plain steps for an AI assistant helping someone use papyrus-log-check. Every command here was run once on
-papyrus-log-check 0.6.0 before release. The [README](README.md) has the full description.
+papyrus-log-check 0.6.1 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -22,12 +22,12 @@ it to judge whether a mod is "good": its report is a reading aid, not a verdict.
 
 ## 3. Install
 
-Download `papyrus-log-check-0.6.0.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
+Download `papyrus-log-check-0.6.1.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
 against the `.sha256` file:
 
-    certutil -hashfile papyrus-log-check-0.6.0.zip SHA256
+    certutil -hashfile papyrus-log-check-0.6.1.zip SHA256
 
-Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.6.0.zip.sha256` checks it.
+Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.6.1.zip.sha256` checks it.
 
 ## 4. Prove the install works
 
@@ -119,6 +119,9 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
 
 - See long lines whole: add `--wide`. Without it the text report cuts long script error and Windows event lines (and says
   so) and the screen cuts long FLAG lines. Prefix mode lines are always whole.
+  A Windows crash event names its faulting module when `events.txt` has that line; on screen it usually shows only
+  with `--wide`. The JSON flag holds it as `data.module`. The script error list shows the first 10 kinds of error
+  (2 x `--max-lines`) and says how many more there are; the JSON has every one.
 
 - Troubleshoot a run: add `--verbose` (log on stderr) or `--log papyrus-log-check.log.txt` (log to a file).
 

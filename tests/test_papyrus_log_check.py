@@ -267,7 +267,7 @@ class TestWide(Base):
     """0.6.0: --wide shows every line whole; without it the report says when it cut one."""
     NOTE = "Some lines in this report are cut short. Run again with --wide to see every line whole."
 
-    def go(self, message, detail, *argv):
+    def go(self, message, detail, *argv, more=""):
         import contextlib
         import io
         log = os.path.join(self.dir, "Papyrus.0.log")
@@ -275,7 +275,7 @@ class TestWide(Base):
             f.write("[10:00:00] TEST: step one\n"
                     f"[10:00:01] error: TEST_Script {message}\n"
                     "stack:\n"
-                    f"\t[TEST_Quest (00000800)].TEST_Script.{message}() - \"TEST_Script.psc\" Line 1\n")
+                    f"\t[TEST_Quest (00000800)].TEST_Script.{message}() - \"TEST_Script.psc\" Line 1\n" + more)
         path = os.path.join(self.dir, "logs-20260102-030405-wide.zip")
         with zipfile.ZipFile(path, "w") as z:
             z.writestr("manifest.json", json.dumps(MANIFEST))
@@ -317,6 +317,46 @@ class TestWide(Base):
 
     def test_no_note_when_nothing_was_cut(self):
         self.assertNotIn(self.NOTE, self.go("short", "short")[0])
+
+    def test_a_crash_event_names_its_faulting_module(self):
+        """0.6.1: only the first text line of an event was kept, and Windows names the module on a later one."""
+        app = "Faulting application name: Starfield.exe, version: 1.0.0.0"
+        module = "Faulting module name: MadeUpPlugin.dll, version: 1.0.0.0"
+        rest = "Exception code: 0xc0000005\nFaulting module path: C:\\Made\\Up\\MadeUpPlugin.dll"
+        for first in (app, app + "B" * 250):   # a long first line can't push the module out
+            for argv in ((), ("--wide",)):
+                with self.subTest(length=len(first), argv=argv):
+                    report, data, _ = self.go("short", f"{first}\n{module}\n{rest}", *argv)
+                    self.assertIn(f"; {module}\n", report)
+                    self.assertEqual(self.NOTE in report, len(first) > 200 and not argv)
+                    flag = next(f for f in data["flags"] if f["kind"] == "windows event")
+                    self.assertEqual(flag["data"]["module"], module)
+                    self.assertEqual(flag["data"]["detail"], first[:200])
+                    self.assertTrue(flag["text"].endswith("; " + module))
+
+    def test_each_crash_event_keeps_its_own_module(self):
+        """0.6.1: an event with no module line gets none from the event after it."""
+        report, data, _ = self.go("short", "The program Starfield.exe stopped interacting with Windows.\n\n"
+                                  "==== 2026-01-02T04:00:00 Application Error ID 1000\n"
+                                  "Faulting application name: Starfield.exe\nFaulting module name: MadeUpPlugin.dll")
+        events = [f for f in data["flags"] if f["kind"] == "windows event"]
+        self.assertEqual([f["data"].get("module") for f in events], [None, "Faulting module name: MadeUpPlugin.dll"])
+        self.assertIn("stopped interacting with Windows.\n", report)
+
+    def test_the_script_error_list_says_how_many_kinds_it_left_out(self):
+        """0.6.1: the list stopped at twice --max-lines kinds of error without a word."""
+        for kinds, argv, shown in ((10, (), 10), (14, (), 10), (14, ("--wide",), 10), (14, ("--max-lines", "2"), 4)):
+            with self.subTest(kinds=kinds, argv=argv):
+                more = "".join(f"[10:00:02] error: TEST_Script kind{i:02d}\n" for i in range(kinds - 1))
+                report, data, _ = self.go("short", "short", *argv, more=more)
+                part = report.split("script errors:")[1].split("Package checks")[0]
+                self.assertEqual(part.count("x error: "), shown)
+                left = kinds - shown
+                self.assertEqual("more kind(s)" in part, left > 0)
+                if left:
+                    self.assertIn(f"             ... and {left} more kind(s) (the JSON has every one)\n", part)
+                rule = next(x for x in data["mods"][0]["rules"] if "groups" in x)
+                self.assertEqual(len(rule["groups"]), kinds)
 
 
 class TestPlainInput(Base):
