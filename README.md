@@ -439,6 +439,14 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 
 Regexes use Python syntax and match anywhere in a log line. Double the backslashes in JSON. Papyrus sometimes changes the case of a string it has seen before ("Started" can come out as "started"), so use `(?i:...)` around such words.
 
+The example log has a script error from Example Beacon (`Cannot call Delete() on a None object`), and the beacon's rule file lists it under `ignore`. That is why the Example's error is not held against the mod, and the full report ends with this "Package checks" part:
+
+```
+Package checks
+  The input has no crash logs, Windows crash events or suspended stacks.
+  Info: Papyrus.0.log has 1 error(s) and 1 warning(s) from other scripts (the base game or other mods). They are not counted.
+```
+
 ### What `{version}` does not cover
 
 These forms don't do what you might expect. The examples use version 1.0.
@@ -449,18 +457,12 @@ These forms don't do what you might expect. The examples use version 1.0.
 - **Optional text after `{version}` inside `(?!...)`:** this is not supported in a rule for any other version. As a `forbid` rule, `version (?!{version}(\\.\\d+)?\\b)\\d` also finds 1.0.345, so the right build is a FAIL. Write `version (?!{version}\\b)(?!{version}\\.\\d)\\d` instead: it leaves 1.0 and 1.0.345 alone and finds 1.1 and 1.0b. If your log never adds to the version, `version (?!{version}\\b)\\d` is enough.
 - **The version's own digits after `(?!...)`:** as a `forbid` rule for any other version, `version (?!{version}\\b)1\\.\\d` finds 1.1 but not 1.0.1, so that wrong build is a PASS. End the rule with `\\d` instead of the digits: `version (?!{version}\\b)\\d` finds both.
 - **Text after a space:** `version {version}` also finds "version 1.0 beta". If the version ends the line, write `version {version}$`, which doesn't.
+- **A wildcard right before `{version}`:** with version 2, `started.*{version}` also finds 1.0-2, 1.0b2, 1.0+2 and 1.0_2. Put what the log has right before the version after the wildcard, such as a space: `started.* {version}` finds none of them.
 - **Optional text on a line that names another version first:** `version {version}(\\.\\d+)?` doesn't find "updated from version 1.0-beta to version 1.0.345". Add the word that stands before the right one: `to version {version}(\\.\\d+)?` finds it.
 - **Letters and digits after the version:** `\\w*` counts as your own text, unlike `.*` and `\\S*`, so `{version}\\w*` finds 1.0b too. So does a list of characters such as `[ -~]*` or `[\\w. ]*`: `{version}[ -~]*ready` finds "1.0.1 ready" too.
 - **The `(?a)` flag:** with it, `{version}\\b` finds 1.0.1 too. Leave the flag out.
 - **What stands after your own text:** it isn't checked, so `{version}\\.\\d+` finds 1.0.345b too.
-
-The example log has a script error from Example Beacon (`Cannot call Delete() on a None object`), and the beacon's rule file lists it under `ignore`. That is why the Example's error is not held against the mod, and the full report ends with this "Package checks" part:
-
-```
-Package checks
-  The input has no crash logs, Windows crash events or suspended stacks.
-  Info: Papyrus.0.log has 1 error(s) and 1 warning(s) from other scripts (the base game or other mods). They are not counted.
-```
+- **Square brackets without backslashes:** a regex reads them as a list of characters. So the prefix `[MyMod {version}]` matches almost every line, and `[MyMod {version}-beta]` is refused as a bad regex with exit code 2. Write `\\[MyMod {version}\\]` and `\\[MyMod {version}-beta\\]`.
 
 ## Results
 
