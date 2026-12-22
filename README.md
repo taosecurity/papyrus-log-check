@@ -136,7 +136,7 @@ The tool can only check what your mod writes to the log. If your scripts have no
 1. **Pick one prefix and keep it.** Choose a short tag for your mod, such as `MYMOD:`, and start every line with it. The rule file's `prefix` matches it, so a line with a different spelling (`MyMod:` or `MYMOD -`) is invisible to the tool.
 2. **Put the prefix in one place.** Give each script a small `Log` function that adds the prefix, and call it instead of `Debug.Trace`. Then a typo can't creep in.
 3. **Log at the moments a tester would ask about.** Good places are the start of the events your mod reacts to (`OnQuestInit`, `OnInit`, `OnActivate`, `OnItemEquipped` and so on), the code in a quest stage fragment, the line just after the mod does its main job, and any branch where something goes wrong (write `WARNING` in those).
-4. **Include the version in the start line.** A rule with `{version}` then catches an old build that is still installed.
+4. **Include the version in the start line.** An `expect` rule with `{version}` and `"always": true` then catches an old build that is still installed.
 5. **Never compile with `-release`.** It removes every `Debug` call. Compile normally, from the Creation Kit or with the Papyrus compiler without that flag.
 
 Here is a quest script for a made-up mod, in the script's `.psc` source:
@@ -219,7 +219,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--out FOLDER` | This sets where the reports go. Without it, the reports go into the `out\` folder next to the script (the tool's own folder), not the folder you ran the command from. |
 | `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and a rule's lists never hold more than 50, in the JSON report too. Each list that leaves lines out says how many more there are. In the normal mode N must be 0 or more (0 shows none), and in the prefix mode 1 or more. The script error list shows the first 2 x N kinds of error and warning, errors first (10 by default), and says how many more there are; the JSON report holds every kind. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
 | `--wide` | This shows every line whole (see "Long lines" below). In the prefix mode it changes nothing, because those lines are already whole. |
-| `--set-version MyMod=0.9.1` | This checks a mod as another version than its rule file says (give the mod name or project folder). It is for rechecking older logs, and you can repeat it. When the log was written by yet another version, a rule with `{version}` FAILs, and the report shows the version the log has. |
+| `--set-version MyMod=0.9.1` | This checks a mod as another version than its rule file says (give the mod name or project folder). It is for rechecking older logs, and you can repeat it. When the log was written by yet another version, an `always` rule with `{version}` FAILs, and the report shows the version the log has. |
 | `--verbose` | This prints a troubleshooting log on stderr (see below). |
 | `--log FILE` | This writes the same troubleshooting log to FILE, for example `--log papyrus-log-check.log.txt`. |
 | `--prefix TEXT` | This turns on the prefix mode (see "Search all the test logs for one mod"). It lists every line that holds TEXT, in any letter case, across the zips in `--logs-dir`. Repeat it for more prefixes. |
@@ -229,7 +229,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--between START END` | In the prefix mode, this times each line that matches the regex START to the next line that matches the regex END. `[` and `]` have a meaning in a regex, so the text `[MyMod]` is written `\[MyMod\]`. |
 | `--version` | This prints the version and license, then exits. |
 
-When a rule with `{version}` finds nothing, the report also shows the same line logged with any other version. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
+When an `expect` rule with `{version}` finds nothing, the report also shows the same line logged with any other version. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
 
 Each run writes two files, named after the input's time stamp and the time of the run, so nothing is ever overwritten. A second run in the same second gets `-2` added, as in the starter example above.
 
@@ -423,12 +423,12 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 
 | Field | What it means |
 |---|---|
-| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, so a wrong build shows up as a FAIL. |
+| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN. |
 | `plugins` | These are the mod's plugin files. If none of them is active in plugins.txt, the mod is NOT LOADED. `Starfield.esm` always counts as active, so a rule file about the game's own messages names it as its only plugin. The other official masters (the DLC, `SFBGS*.esm` and `BlueprintShips-<official>.esm`) count the same way when their file is in Data, so a rule file about a DLC's own messages names that DLC's master. In a rule file that also names other plugins or DLLs, official masters don't count: one of the others must be loaded. |
 | `dlls` | These are the DLL names of an SFSE plugin. Without a DLL listing, `.dll` files in the input count as installed. Give `plugins`, `dlls` or both. |
 | `logs` | These are log file names to check instead of the Papyrus logs, for example `["my_sfse_plugin.log"]`. |
 | `names` | These are words to look for in the input's name. A match shows as "named in note" in the summary. |
-| `prefix` | This required regex matches the mod's own log lines. If nothing matches anywhere, the mod never logged. |
+| `prefix` | This required regex matches the mod's own log lines. If nothing matches anywhere, the mod never logged. With `{version}` in it, the lines of another build don't count as the mod's, so an `always` rule is NOT SEEN for a wrong build, not a FAIL. |
 | `scripts` | This regex matches the mod's script names. Papyrus errors whose message or stack matches it count as the mod's errors. |
 | `expect` | These are lines that should appear. Each has an `id`, a regex `re`, an optional `min` (default 1) and an optional `always` (the line must appear whenever the mod logged at all; it must be `true` or `false` without quotes). |
 | `order` | Each entry lists `expect` ids whose first lines must appear in that order. |

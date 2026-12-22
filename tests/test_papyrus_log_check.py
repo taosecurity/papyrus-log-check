@@ -376,7 +376,9 @@ class TestWide(Base):
                 with contextlib.redirect_stdout(io.StringIO()):
                     plc.main([path, "--rules", os.path.join(self.root, "TestMod", "testplan", "logrules.json"), "--out", out])
                 report = read(os.path.join(out, sorted(os.listdir(out))[1]))
-                self.assertIn("   Mod log lines: none.", report)
+                self.assertEqual("   Mod log lines: none for version 1.2.0. Another version logged the lines listed "
+                                 "under the rules below.\n" in report, seen)
+                self.assertEqual("   Mod log lines: none. The mod never logged" in report, not seen)
                 self.assertEqual("The same line was found with another version" in report, seen)
                 self.assertEqual("[TM 0.9.0] ready" in report, seen)
                 self.assertEqual("rules are NOT SEEN, and its scripts logged no errors" in report, not seen)

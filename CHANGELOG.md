@@ -21,7 +21,8 @@ A made-up collector zip whose `events.txt`, saved as UTF-16, holds a Windows Err
 - A `Windows Error Reporting` event for a crash (`APPCRASH`) now names its faulting module, from its `P4:` line, in the report and in `data.module`. 0.6.1 has the bug: it showed only the event's first line.
 - A text file in the input saved as UTF-16 with a byte order mark is now read. 0.6.1 has the bug: it showed no event from such an `events.txt`, found no line of a mod in such a Papyrus log, called a listed plugin `missing` with such a `Plugins.txt`, and ignored such a `manifest.json` and its warnings.
 - The "found with another version" list now says how many lines it left out, and the JSON has the full count in a new key, `other_version_count`. 0.6.1 has the bug: the list stopped without a word.
-- With `{version}` in a rule file's `prefix`, the report now shows the lines another version logged. 0.6.1 has the bug: when that was all the log held, its text report said only that the mod never logged and that all rules are NOT SEEN.
+- With `{version}` in a rule file's `prefix`, the report now shows the lines another version logged that match an `expect` rule with `{version}`, and says that another version logged them. 0.6.1 has the bug: when that was all the log held, its text report said only that the mod never logged and that all rules are NOT SEEN.
+- The README and AGENTS.md now say which rule makes a wrong build a FAIL: an `expect` rule with `{version}` and `"always": true`, with no `{version}` in `prefix`. They promised a FAIL for any rule with `{version}`.
 - A negative `--max-lines` in the normal mode is now refused with exit code 2. 0.6.1 has the bug: it accepted the number and showed fewer lines.
 - In the prefix mode, the screen now says how many starts of `--between` have no end. 0.6.1 has the bug: its screen counted only the pairs.
 - The README, AGENTS.md and `--help` now say that `[` and `]` in a `--between` regex need backslashes.

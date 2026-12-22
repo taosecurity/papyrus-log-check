@@ -75,8 +75,8 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
 
       python -I papyrus_log_check.py old.zip --rules MyMod.logrules.json --set-version "My Mod=0.9.1"
 
-  Expect `FAIL` (exit code 1) when the log was written by yet another version: a rule with `{version}` (such as
-  the start line) then finds nothing, and the report shows the line with the version the log has. For example,
+  Expect `FAIL` (exit code 1) when the log was written by yet another version: an `always` rule with `{version}`
+  (such as the start line) then finds nothing, and the report shows the line with the version the log has. For example,
   `examples/Papyrus.0.log --rules examples/example-beacon.logrules.json --set-version "Example Beacon=0.9.1"`
   prints `FAIL       Example Beacon 0.9.1`, because that log says version 1.0.0.
 
