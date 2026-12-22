@@ -262,6 +262,11 @@ class TestRules(Base):
                       (r".*\d", "1.0.1 ready", "1.0 ready 2"), (r".*[a-z]", "1.0-beta", "1.0 ready"))
                   for logged, status in ((wrong, plc.FAIL), (right, plc.PASS))]
         table += [("1", plain + r".+?[0-9]", "version 110 in 7 s", plc.FAIL), ("1", plain + r".+?[0-9]", "version 1 in 7 s", plc.PASS)]
+        # the README's example of optional text: with a wildcard right after it, it doesn't count
+        table += [("1.0", plain + more, "version " + logged, status) for more, logged, status in (
+                      (r"(\.\d+)?.*ready", "1.0 is ready", plc.PASS), (r"(\.\d+)?.*ready", "1.0.345 is ready", plc.FAIL),
+                      (r"(\.\d+)? .*ready", "1.0 is ready", plc.PASS), (r"(\.\d+)? .*ready", "1.0.345 is ready", plc.PASS),
+                      (r"(\.\d+)? .*ready", "1.0-beta is ready", plc.FAIL))]
         # a version that starts with a letter, one with all ten digits, and one in a look-behind
         table += [("v1.0", plain, "version v1.0", plc.PASS), ("v1.0", plain, "version v1.0.1", plc.FAIL),
                   ("0123456789", loose, "version 0123456789.1", plc.FAIL),
