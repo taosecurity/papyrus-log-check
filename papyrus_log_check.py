@@ -653,9 +653,21 @@ def fill(pattern, rules):
     return pattern.replace("{version}", re.escape(rules.get("version", "")))
 
 
+# {version} and, in the group, the first thing the rule itself adds to the version, such as the \.\d of {version}\.\d+
+_VERSION_RE = re.compile(r"\{version\}(?=(?:\((?:\?:)?)*("
+                         r"(?:(?:\\?[.\-]|\\\+|\[(?:\\?[.+\-])+\])\??)?"                              # a separator
+                         r"(?:\\[dw]|\w|\[(?:\\?[.+\-])*(?:\\[dw]|\w)(?:\\[dw.+\-]|[\w.+\-])*\])"   # a digit or letter
+                         r"))?", re.A)
+
+
+def _whole_version(m):
+    ends = r"(?![0-9A-Za-z_]|[.+\-][0-9A-Za-z])"
+    return r"(?<![0-9])(?<![0-9]\.){version}" + (f"(?:{ends}|(?={m[1]}))" if m[1] else ends)
+
+
 def compile_re(pattern, rules, where, flags=0):
     if rules.get("version"):   # 0.6.2: 1.0 also matched inside 1.0.1, 1.0-beta and 0.1.0
-        pattern = pattern.replace("{version}", r"(?<![0-9])(?<![0-9]\.){version}(?![.\-]?[0-9A-Za-z])")
+        pattern = _VERSION_RE.sub(_whole_version, pattern)
     try:
         return re.compile(fill(pattern, rules), flags)
     except re.error as e:
@@ -1804,7 +1816,9 @@ def _run(args, opened):
 
     print(one_line(pkg.name))
     for r in results:
-        print(one_line(f"  {shown_status(r):<10} {r['mod']} {r['version']}"))
+        other = any(x.get("other_version_count") for x in r["rules"])   # 0.6.2: only the report said it
+        print(one_line(f"  {shown_status(r):<10} {r['mod']} {r['version']}"
+                       + ("  (another version found, see the report)" if other else "")))
     for n in not_loaded:
         print(one_line(f"  {NOT_LOADED:<10} {n['mod']} {n['version']}"))
     for e in rule_errors:

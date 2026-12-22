@@ -78,7 +78,8 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   Expect `FAIL` (exit code 1) when the log was written by yet another version: an `always` rule with `{version}`
   (such as the start line) then finds nothing, and the report shows the line with the version the log has. For example,
   `examples/Papyrus.0.log --rules examples/example-beacon.logrules.json --set-version "Example Beacon=0.9.1"`
-  prints `FAIL       Example Beacon 0.9.1`, because that log says version 1.0.0.
+  prints `FAIL       Example Beacon 0.9.1  (another version found, see the report)`, because that log says version
+  1.0.0. Look for that text on a PASS line too: a rule without `always` doesn't fail the mod for a wrong build.
 
 - Start a rule file for a mod that doesn't log yet: follow the README section "Add logging to a Creation Kit mod"
   (one prefix, a `Log` helper, never `-release`), then copy `examples/starter-mymod.logrules.json` and change

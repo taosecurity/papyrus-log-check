@@ -205,6 +205,66 @@ class TestRules(Base):
                 rule = plc.check_mod(rules, pkg, plc.error_blocks(pkg))["rules"][0]
                 self.assertEqual((rule["status"], rule["other_version_count"]), (status, int(status == plc.FAIL)))
 
+    def test_what_may_stand_around_a_version(self):
+        """0.6.2: version 1.0 or 1.0.1, the text of the log and the status, by the form of the rule."""
+        plain, loose = "TM: started, version {version}", "TM: started.*{version}"
+        table = [("1.0", plain, "version 1.0" + end, plc.FAIL) for end in (
+                     "b", "-beta", "-rc1", "_2", "+build2", ".1", ".0", ".rc1", "0")]
+        table += [("1.0", plain, "version 1.0" + end, plc.PASS) for end in (
+                      "", " ready", ")", ",", ", 3 quests", ".", ". 3 quests", "...", "... done", ";", ":", "]", "'", '"',
+                      "- ready", " - ready")]
+        table += [("1.0", loose, text, plc.FAIL) for text in ("version 11.0", "version 2.1.0", "v11.0")]
+        table += [("1.0", loose, text, plc.PASS) for text in ("v1.0", "V1.0", "(1.0)")]
+        table += [("1.0.1", plain, "version 1.0.1a", plc.FAIL), ("1.0b", plain, "version 1.0b2", plc.FAIL),
+                  ("1.0-beta", plain, "version 1.0-beta.2", plc.FAIL), ("1.0+build", plain, "version 1.0+build", plc.PASS)]
+        # the rule itself goes on with more of the version: it says what may follow
+        table += [("1.0", plain + more, "version " + logged, plc.PASS) for more, logged in (
+                      (r"\.\d+", "1.0.345"), (r"\.[0-9]+", "1.0.345"), (r"(\.\d+)?", "1.0.345"), (r"(?:\.\d+)?$", "1.0"),
+                      (r"[.-]\d+", "1.0-7"), (r"-beta", "1.0-beta"), (r"\+build\d", "1.0+build2"), (r"_\d", "1.0_2"),
+                      (r"b", "1.0b"), (r"[a-z]?", "1.0b"), (r"\w*", "1.0b"))]
+        table += [("1.0", plain + more, "version " + logged, plc.FAIL) for more, logged in (
+                      (r"\.\d+", "1.0"), (r"\.\d+", "2.0.345"), (r"-beta", "1.0-rc1"),
+                      # none of these goes on with a version, so the version still has to end there
+                      (r".*", "1.0.1 ready"), (r"\b", "1.0-beta"), (r"\.", "1.0.1"), (r"[.,]", "1.0.1"), (r"[^0-9]", "1.0b"),
+                      (r"\S*", "1.0.1"), (r"( ready)?", "1.0.1"), (r"[\s\S]*", "1.0.1"),
+                      # the rule allows more of the version, but not this
+                      (r"[a-z]?", "1.0.1"), (r"\w*", "1.0.1"), (r"(\.\d+)?", "1.0-beta"), (r"(\.\d+)?", "1.0b"))]
+        for version, regex, logged, status in table:
+            with self.subTest(version=version, regex=regex, logged=logged):
+                rule = self.check_line(version, regex, f"TM: started, {logged}")
+                self.assertEqual(rule["status"], status)
+                if regex in (plain, loose):
+                    self.assertEqual(rule["other_version_count"], int(status == plc.FAIL))
+
+    def check_line(self, version, regex, line):
+        path = os.path.join(self.dir, "Papyrus.0.log")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"[10:00:02] {line}\n")
+        pkg = plc.Package(path)
+        write_rules(self.root, "TestMod", {
+            "mod": "Test Mod", "version": version, "plugins": ["TestMod.esm"], "prefix": "TM:",
+            "expect": [{"id": "started", "re": regex, "always": True}]})
+        rules = plc.load_rules(os.path.join(self.root, "TestMod", "testplan", "logrules.json"))
+        return plc.check_mod(rules, pkg, plc.error_blocks(pkg))["rules"][0]
+
+    def test_the_screen_says_that_another_version_was_found(self):
+        """0.6.2: only the report file said it, and without "always" the screen showed a plain PASS for a wrong build."""
+        hint = "  (another version found, see the report)"
+        for always, logged, line, code in ((True, "1.0.1", "  FAIL       Test Mod 1.0" + hint, 1),
+                                           (False, "1.0.1", "  PASS       Test Mod 1.0" + hint, 0),
+                                           (True, "1.0", "  PASS       Test Mod 1.0", 0)):
+            with self.subTest(always=always, logged=logged):
+                log, rules = os.path.join(self.dir, "Papyrus.0.log"), os.path.join(self.dir, "logrules.json")
+                with open(log, "w", encoding="utf-8") as f:
+                    f.write(f"[10:00:02] TM: started, version {logged}\n")
+                with open(rules, "w", encoding="utf-8") as f:
+                    json.dump({"mod": "Test Mod", "version": "1.0", "plugins": ["TestMod.esm"], "prefix": "TM:", "expect": [
+                        {"id": "started", "re": "TM: started, version {version}", "always": always}]}, f)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(plc.main([log, "--rules", rules, "--out", self.out]), code)
+                self.assertIn(line, out.getvalue().splitlines())
+
     def test_set_version_override(self):
         z = make_zip(self.dir)
         write_rules(self.root, "TestMod", dict(RULES, version="9.9.9", order=[]))

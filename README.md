@@ -229,7 +229,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--between START END` | In the prefix mode, this times each line that matches the regex START to the next line that matches the regex END. `[` and `]` have a meaning in a regex, so the text `[MyMod]` is written `\[MyMod\]`. |
 | `--version` | This prints the version and license, then exits. |
 
-When an `expect` rule with `{version}` finds nothing, the report also shows the same line logged with any other version. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
+When an `expect` rule with `{version}` finds nothing, the report also shows the same line logged with any other version, and the mod's line on the screen ends in `(another version found, see the report)`, even when it says PASS. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
 
 Each run writes two files, named after the input's time stamp and the time of the run, so nothing is ever overwritten. A second run in the same second gets `-2` added, as in the starter example above.
 
@@ -423,7 +423,7 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 
 | Field | What it means |
 |---|---|
-| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1, 1.0-beta or 0.1.0 is from another version, whatever the regex has around `{version}`. To accept such a line, type the version into the regex instead. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN. |
+| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1, 1.0b, 1.0-beta, 1.0_2, 1.0+build2 or 11.0 is from another version. So is 1.0.0, so write the version in the rule file the way the log writes it. To accept more after the version, put it in the regex right after `{version}`: `{version}\\.\\d+` finds 1.0.345. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN, and the mod can still be a PASS. |
 | `plugins` | These are the mod's plugin files. If none of them is active in plugins.txt, the mod is NOT LOADED. `Starfield.esm` always counts as active, so a rule file about the game's own messages names it as its only plugin. The other official masters (the DLC, `SFBGS*.esm` and `BlueprintShips-<official>.esm`) count the same way when their file is in Data, so a rule file about a DLC's own messages names that DLC's master. In a rule file that also names other plugins or DLLs, official masters don't count: one of the others must be loaded. |
 | `dlls` | These are the DLL names of an SFSE plugin. Without a DLL listing, `.dll` files in the input count as installed. Give `plugins`, `dlls` or both. |
 | `logs` | These are log file names to check instead of the Papyrus logs, for example `["my_sfse_plugin.log"]`. |
