@@ -110,7 +110,10 @@ def _out_test(case):
             if case["expect"] == "write":
                 # A .json name is refused for --log by design (it looks like an input), so the control uses .txt.
                 out = out.replace(".json", ".txt")
-            before = {f: open(os.path.join(t, f), "rb").read() for f in case.get("files", [])}
+            before = {}
+            for f in case.get("files", []):
+                with open(os.path.join(t, f), "rb") as fh:
+                    before[f] = fh.read()
             code, so, se = run_tool(args + ["--log", os.path.join(t, out)], t)
             no_crash(self, code, se, case["id"])
             if case["expect"] == "write":
