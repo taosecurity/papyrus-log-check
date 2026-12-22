@@ -3296,6 +3296,18 @@ class TestOtherLetterCase063(Base):
                                                    ["[MM] Started", "error: Cannot call X"], prefix=prefix)
                     self.assertEqual((got, data["mods"][0]["status"], advice in report), (code, status, shown))
 
+    def test_a_line_that_may_not_be_the_mods_keeps_the_never_tested_advice(self):
+        """Another mod's line in another letter case, or the engine's own line, took the place of "probably not tested"."""
+        advice = "   If this mod wrote none of those lines, its features were probably not tested, or logging is off.\n"
+        engine = [{"id": "engine", "re": "VM is frozen"}]
+        for explain, line, prefix_line, shown in (([], "[Other] Quest started", "", True), ([], "[Other] quest started", "", True),
+                                                  (engine, "VM is frozen", "", True), (engine, "x", "", False),
+                                                  ([], "[Other] Quest started", "[MM] x", False)):
+            with self.subTest(line=line, prefix_line=prefix_line):
+                _, _, report, _ = self.go({"expect": [{"id": "started", "re": "quest started", "always": True}],
+                                           "explain": explain}, [line, prefix_line])
+                self.assertEqual(advice in report, shown)
+
     def test_the_screen_says_it_and_no_result_changes(self):
         hint = "  (another letter case found, see the report)"
         for extra, lines, line, code in (

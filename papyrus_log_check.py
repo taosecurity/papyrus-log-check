@@ -1170,6 +1170,7 @@ def text_report(data, max_lines, wide=False):
             out.append("")
             continue
         explain_only = bool(r["rules"]) and all(x["kind"] == "explain" for x in r["rules"])
+        not_ours = "   If this mod wrote none of those lines, its features were probably not tested, or logging is off."   # 0.6.3
         if r["prefix_lines"]:
             label = "Lines read" if explain_only else "Mod log lines"   # a rule pack for the game's own messages
             out.append(f"   {label}: {r['prefix_lines']} (first {r['first_prefix']['log']}:{r['first_prefix']['line']}, "
@@ -1180,9 +1181,11 @@ def text_report(data, max_lines, wide=False):
             # 0.6.2: "never logged" was wrong here. Whose line it is can't be known: another build's or another mod's.
             out.append("   Mod log lines: none. No line matched this rule file's prefix, but a rule below found a line "
                        "(see which mod and version wrote it).")
+            out.append(not_ours)
         elif any(x.get("other_case_lines") for x in r["rules"]):   # 0.6.3: the prefix differs only in case
             out.append("   Mod log lines: none. No line matched this rule file's prefix, but a line matches a rule below "
                        "in another letter case.")
+            out.append(not_ours)
         else:
             out.append("   Mod log lines: none. The mod never logged, so its features were probably not tested, or logging is off.")
             if (r["rules"] and all(x["status"] == NOT_SEEN for x in r["rules"])
