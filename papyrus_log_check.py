@@ -654,8 +654,8 @@ def fill(pattern, rules):
 
 
 def compile_re(pattern, rules, where, flags=0):
-    if rules.get("version"):   # 0.6.2: 1.0 also matched the start of 1.0.1, and 0.9.1 the start of 0.9.10
-        pattern = pattern.replace("{version}", r"{version}(?![0-9]|\.[0-9])")
+    if rules.get("version"):   # 0.6.2: 1.0 also matched inside 1.0.1, 1.0-beta and 0.1.0
+        pattern = pattern.replace("{version}", r"(?<![0-9])(?<![0-9]\.){version}(?![.\-]?[0-9A-Za-z])")
     try:
         return re.compile(fill(pattern, rules), flags)
     except re.error as e:

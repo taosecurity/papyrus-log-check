@@ -185,6 +185,26 @@ class TestRules(Base):
                 self.assertEqual((res["status"], rule["status"]), (status, status))
                 self.assertEqual(rule["other_version_count"], 1 if status == plc.FAIL else 0)
 
+    def test_a_version_with_more_text_around_it_is_another_version(self):
+        """0.6.2: a rule for 1.0 passed on the lines of 1.0-beta and 1.0b, and .*{version} on 0.1.0 and 11.0."""
+        plain, loose = "TM: started, version {version}", "TM: started.*{version}"
+        for regex, logged, status in ((plain, "version 1.0-beta", plc.FAIL), (plain, "version 1.0b", plc.FAIL),
+                                      (plain, "version 1.0.rc1", plc.FAIL), (loose, "version 0.1.0", plc.FAIL),
+                                      (loose, "version 11.0", plc.FAIL), (loose, "v1.0: 3 of 3", plc.PASS),
+                                      (plain, "version 1.0 - ready", plc.PASS), (plain, "version 1.0. Ready", plc.PASS),
+                                      (loose, "version 1.0, 2 of 3", plc.PASS)):
+            with self.subTest(regex=regex, logged=logged):
+                write_rules(self.root, "TestMod", {
+                    "mod": "Test Mod", "version": "1.0", "plugins": ["TestMod.esm"], "prefix": "TM:",
+                    "expect": [{"id": "started", "re": regex, "always": True}]})
+                rules = plc.load_rules(os.path.join(self.root, "TestMod", "testplan", "logrules.json"))
+                path = os.path.join(self.dir, "Papyrus.0.log")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(f"[10:00:02] TM: started, {logged}\n")
+                pkg = plc.Package(path)
+                rule = plc.check_mod(rules, pkg, plc.error_blocks(pkg))["rules"][0]
+                self.assertEqual((rule["status"], rule["other_version_count"]), (status, int(status == plc.FAIL)))
+
     def test_set_version_override(self):
         z = make_zip(self.dir)
         write_rules(self.root, "TestMod", dict(RULES, version="9.9.9", order=[]))

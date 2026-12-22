@@ -256,7 +256,7 @@ With `--root`, a rule file that can't be read at all is skipped and listed as SK
 
 ### Long lines
 
-The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and the line that names the module that crashed (`Faulting module name:`). The summary on screen cuts a long FLAG line at 120, which usually ends before the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
+The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and the line that names the module that crashed (`Faulting module name:`). The summary on screen cuts a long FLAG line at 120, which usually ends before or inside the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
 
 ```
 > python papyrus_log_check.py Papyrus.0.log --rules examples\example-quest.logrules.json
@@ -423,7 +423,7 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 
 | Field | What it means |
 |---|---|
-| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1 is from another version. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN. |
+| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1, 1.0-beta or 0.1.0 is from another version, whatever the regex has around `{version}`. To accept such a line, type the version into the regex instead. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN. |
 | `plugins` | These are the mod's plugin files. If none of them is active in plugins.txt, the mod is NOT LOADED. `Starfield.esm` always counts as active, so a rule file about the game's own messages names it as its only plugin. The other official masters (the DLC, `SFBGS*.esm` and `BlueprintShips-<official>.esm`) count the same way when their file is in Data, so a rule file about a DLC's own messages names that DLC's master. In a rule file that also names other plugins or DLLs, official masters don't count: one of the others must be loaded. |
 | `dlls` | These are the DLL names of an SFSE plugin. Without a DLL listing, `.dll` files in the input count as installed. Give `plugins`, `dlls` or both. |
 | `logs` | These are log file names to check instead of the Papyrus logs, for example `["my_sfse_plugin.log"]`. |
