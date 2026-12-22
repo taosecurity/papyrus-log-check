@@ -285,6 +285,28 @@ class TestRules(Base):
         found = [t for t in ("version 1.0", "version 1.0, ready", "version 1.0.1", "version 1.0b", "version 2.0") if rx.search(t)]
         self.assertEqual(found, ["version 1.0.1", "version 1.0b", "version 2.0"])
 
+    def test_a_forbid_rule_for_any_other_version(self):
+        """0.6.2: the README's forms of such a rule: which lines are a FAIL, with version 1.0."""
+        plain, both = r"version (?!{version}\b)\d", r"version (?!{version}\b)(?!{version}\.\d)\d"
+        table = [(plain, logged, status) for logged, status in (
+                     ("1.0", plc.PASS), ("1.0 ready", plc.PASS), ("1.0, ready", plc.PASS), ("0.9", plc.FAIL), ("1.1", plc.FAIL),
+                     ("11.0", plc.FAIL), ("1.0b", plc.FAIL), ("1.0-beta", plc.FAIL), ("1.0.345", plc.FAIL))]
+        table += [(both, logged, status) for logged, status in (
+                      ("1.0", plc.PASS), ("1.0.345", plc.PASS), ("1.0.345 ready", plc.PASS), ("1.1", plc.FAIL), ("1.0b", plc.FAIL))]
+        # not supported, and the README says so: optional text inside (?!...), so the right build 1.0.345 is a FAIL
+        table += [(r"version (?!{version}(\.\d+)?\b)\d", logged, status) for logged, status in (
+                      ("1.0", plc.PASS), ("1.0.345", plc.FAIL), ("1.1", plc.FAIL))]
+        for regex, logged, status in table:
+            with self.subTest(regex=regex, logged=logged):
+                self.assertEqual(self.check_line("1.0", regex, f"TM: started, version {logged}", "forbid")["status"], status)
+
+    def test_optional_text_on_a_line_that_names_two_versions(self):
+        """0.6.2: the README's example: the first version of the line hides the right one, unless the rule names the word before it."""
+        line = "TM: updated from version 1.0-beta to version 1.0.345"
+        for regex, status in ((r"version {version}(\.\d+)?", plc.FAIL), (r"to version {version}(\.\d+)?", plc.PASS)):
+            with self.subTest(regex=regex):
+                self.assertEqual(self.check_line("1.0", regex, line)["status"], status)
+
     def test_a_line_the_rule_cannot_match_is_not_checked_for_the_version(self):
         """0.6.2: with version 1, every 1 in every line of the log was checked, which made a large log slow."""
         rx = plc.compile_re("MyMod: started.*{version}", {"version": "1", "_path": "x"}, "expect 'x'")
@@ -303,16 +325,16 @@ class TestRules(Base):
         rule = self.check_line("1.0", r"\[TM {version}\] ready", "TM: [TM 1.0+build2] ready")
         self.assertEqual((rule["status"], rule["other_version_count"]), (plc.FAIL, 1))
 
-    def check_line(self, version, regex, line):
+    def check_line(self, version, regex, line, kind="expect"):
+        rule = {"id": "started", "re": regex, **({"always": True} if kind == "expect" else {})}
         path = os.path.join(self.dir, "Papyrus.0.log")
         with open(path, "w", encoding="utf-8") as f:
             f.write(f"[10:00:02] {line}\n")
         pkg = plc.Package(path)
         write_rules(self.root, "TestMod", {
-            "mod": "Test Mod", "version": version, "plugins": ["TestMod.esm"], "prefix": "TM:",
-            "expect": [{"id": "started", "re": regex, "always": True}]})
+            "mod": "Test Mod", "version": version, "plugins": ["TestMod.esm"], "prefix": "TM:", kind: [rule]})
         rules = plc.load_rules(os.path.join(self.root, "TestMod", "testplan", "logrules.json"))
-        return plc.check_mod(rules, pkg, plc.error_blocks(pkg))["rules"][0]
+        return next(r for r in plc.check_mod(rules, pkg, plc.error_blocks(pkg))["rules"] if r["id"] == "started")
 
     def test_the_screen_says_that_another_version_was_found(self):
         """0.6.2: only the report file said it, and without "always" the screen showed a plain PASS for a wrong build."""

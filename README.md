@@ -423,7 +423,7 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 
 | Field | What it means |
 |---|---|
-| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1, 1.0b, 1.0-beta, 1.0_2, 1.0+build2 or 11.0 is from another version. So is 1.0.0, so write the version in the rule file the way the log writes it. To accept more text around the version, put it in the regex right next to `{version}`: `{version}\\.\\d+` finds 1.0.345, and `2\\.{version}` finds 2.1.0. A wildcard such as `.*` or `\\S*` there doesn't count. Optional text with a wildcard right after it doesn't count either: `{version}(\\.\\d+)?.*ready` finds 1.0 but not 1.0.345. Put what the log has there between the two, such as a space: `{version}(\\.\\d+)? .*ready` finds both. What stands after your own text isn't checked, so `{version}\\.\\d+` finds 1.0.345b too. A file ending counts as more of the version: to find MyMod-1.0.dll, write `MyMod-{version}\\.dll`. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN, and the mod can still be a PASS. |
+| `mod`, `version` | The report shows them. `{version}` in any regex is replaced by the version, and only the whole version matches: with version 1.0, a line that says 1.0.1, 1.0b, 1.0-beta, 1.0_2, 1.0+build2 or 11.0 is from another version. So is 1.0.0, so write the version in the rule file the way the log writes it. To accept more text around the version, put it in the regex right next to `{version}`: `{version}\\.\\d+` finds 1.0.345, and `2\\.{version}` finds 2.1.0. A wildcard such as `.*` or `\\S*` there doesn't count, and [some other forms](#what-version-does-not-cover) don't work either. A file ending counts as more of the version: to find MyMod-1.0.dll, write `MyMod-{version}\\.dll`. To make a wrong build show up as a FAIL, put `{version}` in an `expect` rule with `"always": true`, and leave it out of `prefix`. Without `always`, that rule is only NOT SEEN, and the mod can still be a PASS. |
 | `plugins` | These are the mod's plugin files. If none of them is active in plugins.txt, the mod is NOT LOADED. `Starfield.esm` always counts as active, so a rule file about the game's own messages names it as its only plugin. The other official masters (the DLC, `SFBGS*.esm` and `BlueprintShips-<official>.esm`) count the same way when their file is in Data, so a rule file about a DLC's own messages names that DLC's master. In a rule file that also names other plugins or DLLs, official masters don't count: one of the others must be loaded. |
 | `dlls` | These are the DLL names of an SFSE plugin. Without a DLL listing, `.dll` files in the input count as installed. Give `plugins`, `dlls` or both. |
 | `logs` | These are log file names to check instead of the Papyrus logs, for example `["my_sfse_plugin.log"]`. |
@@ -438,6 +438,16 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 | `show`, `means` | These hold free text for people. The report prints `means` when a rule isn't PASS. Other fields, such as the pack's `about` and `source`, are notes for people and are not read. |
 
 Regexes use Python syntax and match anywhere in a log line. Double the backslashes in JSON. Papyrus sometimes changes the case of a string it has seen before ("Started" can come out as "started"), so use `(?i:...)` around such words.
+
+### What `{version}` does not cover
+
+These forms don't do what you might expect. The examples use version 1.0.
+
+- **Optional text with a wildcard right after it:** `{version}(\\.\\d+)?.*ready` finds 1.0 but not 1.0.345. Put what the log has there between the two, such as a space: `{version}(\\.\\d+)? .*ready` finds both.
+- **Optional text after `{version}` inside `(?!...)`:** this is not supported in a rule for any other version. As a `forbid` rule, `version (?!{version}(\\.\\d+)?\\b)\\d` also finds 1.0.345, so the right build is a FAIL. Write `version (?!{version}\\b)(?!{version}\\.\\d)\\d` instead: it leaves 1.0 and 1.0.345 alone and finds 1.1 and 1.0b. If your log never adds to the version, `version (?!{version}\\b)\\d` is enough.
+- **Optional text on a line that names another version first:** `version {version}(\\.\\d+)?` doesn't find "updated from version 1.0-beta to version 1.0.345". Add the word that stands before the right one: `to version {version}(\\.\\d+)?` finds it.
+- **Letters and digits after the version:** `\\w*` counts as your own text, unlike `.*` and `\\S*`, so `{version}\\w*` finds 1.0b too.
+- **What stands after your own text:** it isn't checked, so `{version}\\.\\d+` finds 1.0.345b too.
 
 The example log has a script error from Example Beacon (`Cannot call Delete() on a None object`), and the beacon's rule file lists it under `ignore`. That is why the Example's error is not held against the mod, and the full report ends with this "Package checks" part:
 
