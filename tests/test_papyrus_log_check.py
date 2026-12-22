@@ -213,7 +213,7 @@ class TestRules(Base):
         table += [("1.0", plain, "version 1.0" + end, plc.PASS) for end in (
                       "", " ready", ")", ",", ", 3 quests", ".", ". 3 quests", "...", "... done", ";", ":", "]", "'", '"',
                       "- ready", " - ready")]
-        table += [("1.0", loose, text, plc.FAIL) for text in ("version 11.0", "version 2.1.0", "v11.0")]
+        table += [("1.0", loose, text, plc.FAIL) for text in ("version 11.0", "version 2.1.0", "v11.0", "version 1.0.0", "version 1.0.1.0.0")]
         table += [("1.0", loose, text, plc.PASS) for text in ("v1.0", "V1.0", "(1.0)")]
         table += [("1.0.1", plain, "version 1.0.1a", plc.FAIL), ("1.0b", plain, "version 1.0b2", plc.FAIL),
                   ("1.0-beta", plain, "version 1.0-beta.2", plc.FAIL), ("1.0+build", plain, "version 1.0+build", plc.PASS)]
@@ -224,7 +224,8 @@ class TestRules(Base):
                       (r"b", "1.0b"), (r"[a-z]?", "1.0b"), (r"\w*", "1.0b"),
                       (r"\.(\d+)", "1.0.345"), (r"(?P<build>\.\d+)", "1.0.345"), (r"(-beta|\.\d+)", "1.0.5"),
                       (r"(?:-beta)?(\.\d+)? ready", "1.0.5 ready"), (r"[a-z]?\.\d+", "1.0.345"),
-                      (r"-", "1.0-Started"), (r"-.*done", "1.0-setup done"))]
+                      (r"-", "1.0-Started"), (r"-.*done", "1.0-setup done"),
+                      (r"\.\d+", "1.0.345b"))]   # what stands after the rule's own text isn't checked, as the README says
         # or it says what stands before the version
         table += [("1.0", r"TM: started, build \d+\.{version}", "build 7.1.0", plc.PASS),
                   ("1.0", r"TM: started, game 2\.{version}", "game 2.1.0", plc.PASS),
@@ -234,6 +235,20 @@ class TestRules(Base):
                   ("1.0", loose, "from 1.0.1 to 1.0.2", plc.FAIL), ("1.0", loose, "from 1.0.1 to 1.0", plc.PASS),
                   ("1.0", plain + r", scale \d", "version 1.0, scale 1.000000", plc.PASS),
                   ("1.0", plain + r", scale \d+\.\d+", "version 1.0.1, scale 1.000000", plc.FAIL)]
+        # the regex names another number that starts or ends with the version's digits
+        table += [("1.0", plain + more, "version " + logged, status) for more, logged, status in (
+                      (r", SFSE 1\.0", "1.0, SFSE 1.0.2", plc.PASS), (r", SFSE 1\.0", "1.0.1, SFSE 1.0.2", plc.FAIL),
+                      (r", game 2\.1\.0", "1.0, game 2.1.0", plc.PASS), (r"\b.*, SFSE 1\.0", "1.0-beta, SFSE 1.0.2", plc.FAIL))]
+        table += [("1", plain + " stage 1", "version 1 stage 10", plc.PASS), ("1", plain + " stage 1", "version 1.1 stage 10", plc.FAIL)]
+        table += [("1.0", "TM: started, from {version} to {version}", "from " + logged, status) for logged, status in (
+                      ("1.0 to 1.0", plc.PASS), ("1.0 to 1.0.1", plc.FAIL), ("1.0.1 to 1.0", plc.FAIL))]
+        # a version without digits, and one with letters in a regex that ignores case
+        table += [("beta", plain, "version beta", plc.PASS), ("beta", plain, "version beta2", plc.FAIL)]
+        table += [("1.0-beta", "(?i:" + plain + ")", "version " + logged, status) for logged, status in (
+                      ("1.0-Beta", plc.PASS), ("1.0-Beta.2", plc.FAIL))]
+        # a file ending counts as more of the version, unless the regex holds it
+        table += [("1.0", "TM: started, MyMod-{version}", "MyMod-1.0.dll", plc.FAIL),
+                  ("1.0", r"TM: started, MyMod-{version}\.dll", "MyMod-1.0.dll", plc.PASS)]
         table += [("1.0", plain + more, "version " + logged, plc.FAIL) for more, logged in (
                       (r"\.\d+", "1.0"), (r"\.\d+", "2.0.345"), (r"-beta", "1.0-rc1"),
                       # none of these goes on with a version, so the version still has to end there
@@ -245,7 +260,7 @@ class TestRules(Base):
             with self.subTest(version=version, regex=regex, logged=logged):
                 rule = self.check_line(version, regex, f"TM: started, {logged}")
                 self.assertEqual(rule["status"], status)
-                if regex in (plain, loose):
+                if regex in (plain, loose) and version != "beta":   # that list only holds versions with a number
                     self.assertEqual(rule["other_version_count"], int(status == plc.FAIL))
 
     def test_a_version_rule_that_says_not_this_version(self):

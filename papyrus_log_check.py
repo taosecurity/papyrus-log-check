@@ -656,15 +656,25 @@ def fill(pattern, rules):
 class _VersionRegex:
     """0.6.2: a regex with {version}. The 1.0 in 1.0.1, 1.0-beta or 11.0 is part of another version, so it is read as one,
     unless the regex itself deals with the text around it, as {version}\\.\\d+ does: then blanking that text changes the match."""
-    next_digit = str.maketrans("0123456789", "1234567890")
+    MARK = "\u0f00"   # a letter no log holds: it stands for the version, to see which place in the line {version} matches
 
-    def __init__(self, rx, version):
+    def __init__(self, rx, pattern, version):
         self.rx, self.version = rx, version.lower()
-        self.places = re.compile(rf"(?={re.escape(version)}((?:[.+\-]?[0-9A-Za-z]|_)*))", rx.flags & re.I)
+        # another version is made of a digit and a letter that this one doesn't have, so it can't hold this one again
+        self.another = {ord(c): next((x for x in reversed(chars) if x not in self.version), c)
+                        for chars in ("0123456789", "abcdefghijklmnopqrstuvwxyz") for c in chars + chars.upper()}
+        self.places = re.compile(rf"(?={re.escape(version)}((?:[.+\-]?[0-9A-Za-z]|_)*))", re.I)
+        parts, text = pattern.split("{version}"), re.escape(version)
+        self.marked = [re.compile(text.join(parts[:k]) + self.MARK + text.join(parts[k:]), rx.flags) for k in range(1, len(parts))]
 
     def span(self, text):
         m = self.rx.search(text)
         return m and m.span()
+
+    def is_version(self, text, start, end):
+        """True when {version} matches this place, not when only the author's own text or a wildcard does."""
+        marked = text[:start] + self.MARK + text[end:]
+        return any(bool(rx.search(text)) != bool(rx.search(marked)) for rx in self.marked)
 
     def search(self, text):
         if self.version in text.lower():
@@ -673,8 +683,8 @@ class _VersionRegex:
                 head = start - len(re.search(r"(?:[0-9]\.?)?\Z", text[max(start - 2, 0):start])[0])
                 tail = end + place[1].startswith(".")   # a dot can also end the sentence, so it doesn't count
                 if any(self.span(text[:a] + "\0" * (b - a) + text[b:]) == self.span(text)
-                       for a, b in ((head, start), (tail, tail_end)) if a < b):
-                    text = text[:start] + text[start:end].translate(self.next_digit) + text[end:]
+                       for a, b in ((head, start), (tail, tail_end)) if a < b) and self.is_version(text, start, end):
+                    text = text[:start] + text[start:end].translate(self.another) + text[end:]
         return self.rx.search(text)
 
 
@@ -683,7 +693,7 @@ def compile_re(pattern, rules, where, flags=0):
         rx = re.compile(fill(pattern, rules), flags)
     except re.error as e:
         raise ValueError(f"{rules['_path']} has a bad regex in {where}: {e}.")
-    return _VersionRegex(rx, rules["version"]) if rules.get("version") and "{version}" in pattern else rx
+    return _VersionRegex(rx, pattern, rules["version"]) if rules.get("version") and "{version}" in pattern else rx
 
 
 def find_rule_files(root, mods=None):
