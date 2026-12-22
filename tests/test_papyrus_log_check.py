@@ -272,6 +272,17 @@ class TestRules(Base):
                   ("0123456789", loose, "version 0123456789.1", plc.FAIL),
                   ("1.0", r"(?<={version}|dev) ready", "version 1.0 ready", plc.PASS),
                   ("1.0", r"(?<={version}|dev) ready", "version 11.0 ready", plc.FAIL)]
+        # the README's list of what {version} does not cover: text joined to the version, optional text with a wildcard right
+        # before it, lists of characters and (?a)
+        table += [("1.0", "TM: started, " + regex, logged, status) for regex, logged, status in (
+                      (r"MyMod {version}", "MyMod 1.0-started", plc.FAIL), (r"MyMod {version}-started", "MyMod 1.0-started", plc.PASS),
+                      (r"MM_{version}", "MM_1.0_Main", plc.FAIL), (r"MM_{version}_Main", "MM_1.0_Main", plc.PASS),
+                      (r"game.*(2\.)?{version}", "game is 1.0", plc.PASS), (r"game.*(2\.)?{version}", "game is 2.1.0", plc.FAIL),
+                      (r"game.* (2\.)?{version}", "game is 1.0", plc.PASS), (r"game.* (2\.)?{version}", "game is 2.1.0", plc.PASS),
+                      (r"game.* (2\.)?{version}", "game is 11.0", plc.FAIL),
+                      (r"version {version}[ -~]*ready", "version 1.0.1 ready", plc.PASS),
+                      (r"version {version}[\w. ]*ready", "version 1.0.1 ready", plc.PASS),
+                      (r"(?a:version {version}\b)", "version 1.0.1", plc.PASS), (r"version {version}\b", "version 1.0.1", plc.FAIL))]
         for version, regex, logged, status in table:
             with self.subTest(version=version, regex=regex, logged=logged):
                 rule = self.check_line(version, regex, f"TM: started, {logged}")
@@ -284,6 +295,12 @@ class TestRules(Base):
         rx = plc.compile_re(r"version (?!{version})", {"version": "1.0", "_path": "x"}, "forbid 'x'")
         found = [t for t in ("version 1.0", "version 1.0, ready", "version 1.0.1", "version 1.0b", "version 2.0") if rx.search(t)]
         self.assertEqual(found, ["version 1.0.1", "version 1.0b", "version 2.0"])
+
+    def test_a_space_around_the_version_in_the_rule_file_does_not_count(self):
+        for version in ("1.0 ", " 1.0"):
+            for logged in ("1.0", "1.0 ready"):
+                with self.subTest(version=version, logged=logged):
+                    self.assertEqual(self.check_line(version, "version {version}", f"TM: started, version {logged}")["status"], plc.PASS)
 
     def test_a_forbid_rule_for_any_other_version(self):
         """0.6.2: the README's forms of such a rule: which lines are a FAIL, with version 1.0."""

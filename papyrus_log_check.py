@@ -581,6 +581,7 @@ def load_rules(path):
     r.setdefault("ignore", [])
     r["_path"] = path
     check_shape(r)
+    r["version"] = r["version"].strip()   # 0.6.2: as --set-version does; a stray space made the right build a FAIL
     Log.write(f"rule file {path}: mod {r['mod']} {r['version']}, {len(r['expect'])} expect, {len(r['forbid'])} forbid, "
               f"{len(r['order'])} order, {len(r['explain'])} explain rule(s)")
     return r

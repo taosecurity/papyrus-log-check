@@ -444,9 +444,12 @@ Regexes use Python syntax and match anywhere in a log line. Double the backslash
 These forms don't do what you might expect. The examples use version 1.0.
 
 - **Optional text with a wildcard right after it:** `{version}(\\.\\d+)?.*ready` finds 1.0 but not 1.0.345. Put what the log has there between the two, such as a space: `{version}(\\.\\d+)? .*ready` finds both.
+- **Optional text with a wildcard right before it:** `game.*(2\\.)?{version}` finds "game is 1.0" but not "game is 2.1.0". Put what the log has there between the two here too: `game.* (2\\.)?{version}` finds both.
+- **Text joined to the version:** a hyphen or a plus sign with a letter or digit after it, and any underscore, count as more of the version. So `MyMod {version}` doesn't find "MyMod 1.0-started", and `MM_{version}` doesn't find "MM_1.0_Main". Put the joined text in the regex: `MyMod {version}-started`, `MM_{version}_Main`.
 - **Optional text after `{version}` inside `(?!...)`:** this is not supported in a rule for any other version. As a `forbid` rule, `version (?!{version}(\\.\\d+)?\\b)\\d` also finds 1.0.345, so the right build is a FAIL. Write `version (?!{version}\\b)(?!{version}\\.\\d)\\d` instead: it leaves 1.0 and 1.0.345 alone and finds 1.1 and 1.0b. If your log never adds to the version, `version (?!{version}\\b)\\d` is enough.
 - **Optional text on a line that names another version first:** `version {version}(\\.\\d+)?` doesn't find "updated from version 1.0-beta to version 1.0.345". Add the word that stands before the right one: `to version {version}(\\.\\d+)?` finds it.
-- **Letters and digits after the version:** `\\w*` counts as your own text, unlike `.*` and `\\S*`, so `{version}\\w*` finds 1.0b too.
+- **Letters and digits after the version:** `\\w*` counts as your own text, unlike `.*` and `\\S*`, so `{version}\\w*` finds 1.0b too. So does a list of characters such as `[ -~]*` or `[\\w. ]*`: `{version}[ -~]*ready` finds "1.0.1 ready" too.
+- **The `(?a)` flag:** with it, `{version}\\b` finds 1.0.1 too. Leave the flag out.
 - **What stands after your own text:** it isn't checked, so `{version}\\.\\d+` finds 1.0.345b too.
 
 The example log has a script error from Example Beacon (`Cannot call Delete() on a None object`), and the beacon's rule file lists it under `ignore`. That is why the Example's error is not held against the mod, and the full report ends with this "Package checks" part:
