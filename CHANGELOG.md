@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.3 (unreleased)
+## 0.6.3 (2026-12-22)
 
 ### What's new
 
@@ -28,7 +28,7 @@ and the report:
 - When no line matches the `prefix` but a `forbid` or `explain` rule found a line, the report now says so. 0.6.2 said that the mod never logged, above that line. Under it, and under the new hint, the report says that the mod was probably not tested if it wrote none of those lines.
 - The JSON now holds each Windows event line whole, in `text`, `data.detail` and `data.module`, with and without `--wide`. 0.6.2 cut them at 200 characters without saying so. The text report still cuts them unless `--wide`, and says so.
 - A long FLAG line that is cut on the screen now ends in `...`.
-- The message for a bad regex in a rule with `{version}`, such as `[MyMod {version}-beta]`, now shows the rule's text. 0.6.2 showed a character the tool uses inside itself.
+- A message for a bad regex in a rule with `{version}`, such as `[MyMod {version}-beta]`, no longer shows a character the tool uses inside itself. It shows the rule's text in its place.
 - The README's list "What `{version}` does not cover" now starts with who can skip it, and says for each form whether it gives a wrong PASS or a wrong FAIL. It also says that under `--root`, a loaded mod's rule file that uses `{version}` with no version stops the whole run with exit code 2.
 
 ### Corrections
