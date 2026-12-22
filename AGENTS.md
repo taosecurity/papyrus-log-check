@@ -120,8 +120,10 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
 - See long lines whole: add `--wide`. Without it the text report cuts long script error and Windows event lines (and says
   so) and the screen cuts long FLAG lines. Prefix mode lines are always whole.
   A Windows crash event names its faulting module when `events.txt` has that line; on screen it usually shows only
-  with `--wide`. The JSON flag holds it as `data.module`. The script error list shows the first 10 kinds of error
-  and warning, errors first (2 x `--max-lines`), and says how many more there are; the JSON has every one.
+  with `--wide`. In the JSON flag, `data.module` holds that line (up to 200 characters), not only the file name: it
+  starts with `Faulting module name:` and goes on with the file name, version and time stamp. The script error list
+  shows the first 10 kinds of error and warning, errors first (2 x `--max-lines`), and says how many more there are;
+  the JSON has every one.
 
 - Troubleshoot a run: add `--verbose` (log on stderr) or `--log papyrus-log-check.log.txt` (log to a file).
 
