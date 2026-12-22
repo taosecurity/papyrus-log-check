@@ -117,8 +117,8 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   loaded or made in between, and neither changes the exit code. `--max-lines` caps the lists in the text report;
   the JSON has every one. Clock time includes loading time.
 
-- See long lines whole: add `--wide`. Without it the text report cuts long script error lines (and says so) and the
-  screen cuts long FLAG lines. Prefix mode lines are always whole.
+- See long lines whole: add `--wide`. Without it the text report cuts long script error and Windows event lines (and says
+  so) and the screen cuts long FLAG lines. Prefix mode lines are always whole.
 
 - Troubleshoot a run: add `--verbose` (log on stderr) or `--log papyrus-log-check.log.txt` (log to a file).
 

@@ -2717,6 +2717,18 @@ class TestPrefixMode(unittest.TestCase):
         self.refuses("--prefix", "x", "--between", "a", " ", fragment="empty pattern")
         self.refuses("--prefix", "x", "--between", "(a", "b", fragment="'(a' is a bad regex")
 
+    def test_between_with_one_regex_is_refused(self):
+        # Python 3.13's argparse takes the next option as END; older ones stop with "expected 2 arguments"
+        self.three_zips()
+        for argv in (("--prefix", "x", "--between", "a", "--wide"), ("--between", "a", "--prefix", "x")):
+            with self.subTest(argv=argv):
+                try:
+                    code, _, err = self.go(*argv)
+                except SystemExit as e:
+                    code, err = e.code, "--between needs two regexes"
+                self.assertEqual(code, 2)
+                self.assertIn("--between needs two regexes", err)
+
     def test_normal_mode_still_uses_current_folder_for_root(self):
         z = make_zip(self.tmp.name)
         cwd = os.getcwd()

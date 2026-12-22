@@ -253,7 +253,7 @@ With `--root`, a rule file that can't be read at all is skipped and listed as SK
 
 ### Long lines
 
-The text report cuts a long script error message, or the `at` line under it, at 160 characters, and the summary on screen cuts a long FLAG line at 120. A report that cut something says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
+The text report cuts a long script error message, or the `at` line under it, at 160 characters, and the text of a Windows event at 200. The summary on screen cuts a long FLAG line at 120. A report that cut something says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
 
 ```
 > python papyrus_log_check.py Papyrus.0.log --rules examples\example-quest.logrules.json
