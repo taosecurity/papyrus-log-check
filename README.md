@@ -16,7 +16,7 @@ The release zip holds a made-up log and a rule file for a made-up mod called Exa
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   PASS       Example Beacon 1.0.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538.txt
@@ -53,7 +53,7 @@ python papyrus_log_check.py "C:\Users\<you>\Documents\My Games\Starfield\Logs\Sc
 The tool is one Python script that uses only Python's standard library, so there is nothing else to install. It needs Python 3.11 or newer and works on Windows and Linux (for example, on logs copied from a Steam Deck). It only reads: it never changes the logs or the rule files.
 
 1. Install Python 3.11 or newer (the newest version is a good choice) from [python.org](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type `python --version`. It should print a version number.
-2. Download `papyrus-log-check-0.6.2.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
+2. Download `papyrus-log-check-0.6.3.zip` from [Releases](https://github.com/taosecurity/papyrus-log-check/releases) and unpack it anywhere.
 3. Open the unpacked folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A Command Prompt window opens in that folder, ready for the commands in this README.
 4. Run the example command at the top of this page. It should print `PASS       Example Beacon 1.0.0`.
 
@@ -103,7 +103,7 @@ The release zip has a made-up log, `examples\starter-pack-sample.log`, with one 
 
 ```
 > python papyrus_log_check.py examples\starter-pack-sample.log --rules rules\papyrus-runtime-errors.logrules.json --rules rules\papyrus-scripts-and-properties.logrules.json --rules rules\papyrus-saves-and-load.logrules.json
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 starter-pack-sample.log
   FOUND      Papyrus runtime errors 1.0.0
   FOUND      Papyrus saves and engine load 1.0.0
@@ -173,7 +173,7 @@ Copy it, change `mod`, `version`, `plugins`, `prefix` and the patterns to your o
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\starter-mymod.logrules.json
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN   My Mod 0.1.0
 Report: ...\out\logcheck-20261109-095824-run20261120-220538-2.txt
@@ -213,7 +213,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 |---|---|
 | `INPUT` | This is the log file, folder or zip to check (see above). |
 | `--rules FILE` | This names a rule file to check against. Repeat it, or give a comma list, for several mods. |
-| `--root FOLDER` | If you keep many mods as `<FOLDER>\<project>\testplan\logrules.json` (or up to two levels deeper, `<FOLDER>\<group>\<group>\<project>\...`), this option finds all of their rule files. Without `--mods`, only mods whose plugin is active in `plugins.txt` (or whose DLL is loaded) are checked. Each of the others gets one `NOT LOADED` line in the summary and in a short list at the end of the report. The default is the current folder, and it is used only when no `--rules` is given. |
+| `--root FOLDER` | If you keep many mods as `<FOLDER>\<project>\testplan\logrules.json` (or up to two levels deeper, `<FOLDER>\<group>\<group>\<project>\...`), this option finds all of their rule files. Without `--mods`, only mods whose plugin is active in `plugins.txt` (or whose DLL is loaded) are checked. Each of the others gets one `NOT LOADED` line in the summary and in a short list at the end of the report. A loaded mod's rule file that uses `{version}` with no `version` stops the whole run with exit code 2, and no mod is checked. The default is the current folder, and it is used only when no `--rules` is given. |
 | `--mods A,B` | With `--root`, this checks only the project folders you name. |
 | `--logs-dir FOLDER` | When no INPUT is given, this checks the newest `.zip` in the folder. "Newest" goes by the `yyyymmdd-hhmmss` stamp in the file name, or else by file time. The environment variable `PAPYRUS_LOG_CHECK_LOGS` does the same. |
 | `--out FOLDER` | This sets where the reports go. Without it, the reports go into the `out\` folder next to the script (the tool's own folder), not the folder you ran the command from. |
@@ -230,6 +230,8 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--version` | This prints the version and license, then exits. |
 
 When an `expect` rule with `{version}` finds nothing, the report also shows the same line logged with any other version that starts with a digit (or with a `v` and a digit), and the mod's line on the screen ends in `(another version found, see the report)`, even when it says PASS. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
+
+When an `expect` rule finds nothing but would match a line in another letter case, the report says so under the rule and shows the line, and the mod's line on the screen ends in `(another letter case found, see the report)`. It is only a hint: it changes no PASS, FAIL, NOT SEEN, `RESULT:` or exit code. To accept the line, put `(?i:...)` around the words that differ. The text report shows as many lines as `--max-lines` and says how many more there are; the JSON keeps up to 50 in `other_case_lines` and counts them all in `other_case_count`. A rule with `{version}` gets the hint only for a line of the right version. A rule that found a line (even fewer than its `min`), a rule that already ignores letter case, and `forbid` and `explain` rules get no hint.
 
 Each run writes two files, named after the input's time stamp and the time of the run, so nothing is ever overwritten. A second run in the same second gets `-2` added, as in the starter example above.
 
@@ -256,7 +258,7 @@ With `--root`, a rule file that can't be read at all is skipped and listed as SK
 
 ### Long lines
 
-The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and the line that names the module that crashed (`Faulting module name:`). The summary on screen cuts a long FLAG line at 120, which usually ends before or inside the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. These two runs check the same made-up log, in which one error line of the made-up mod is long:
+The text report cuts a long script error message, or the `at` line under it, at 160 characters, and each line it shows of a Windows event at 200. An event shows two lines, when the collector's `events.txt` has them: the first line of its text and the line that names the module that crashed (`Faulting module name:`). The summary on screen cuts a long FLAG line to 120 characters that end in `...`, which usually leaves out some or all of the module name, so add `--wide` to see the module on screen. A report that cut a line says so at its end. `--wide` shows every line whole, on screen and in the report. The JSON report always holds a Windows event's lines whole. These two runs check the same made-up log, in which one error line of the made-up mod is long:
 
 ```
 > python papyrus_log_check.py Papyrus.0.log --rules examples\example-quest.logrules.json
@@ -284,7 +286,7 @@ A quest mod can write one log line for each stage it sets, from its quest script
 
 ```
 > python papyrus_log_check.py examples\example-quest.log --rules examples\example-quest.logrules.json
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 example-quest.log
   PASS       Tidewater Errand 1.0.0
 Report: ...\out\logcheck-20261124-123228-run20261124-123230.txt
@@ -331,7 +333,7 @@ This run searches three made-up collector zips for the made-up mod Tidewater Err
 
 ```
 > python papyrus_log_check.py --logs-dir D:\TestLogs --prefix "[TIDE]" --scripts TIDE_ --since 2026-11-20 --until 2026-11-23
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\TestLogs, 2026-11-20 to 2026-11-23
   StarfieldLogs-20261120-101500.zip  1 lines
   StarfieldLogs-20261122-190000.zip  2 lines
@@ -360,7 +362,7 @@ When a mod seems to stall, two more options of the prefix mode show where the ti
 
 ```
 > python papyrus_log_check.py --logs-dir D:\StallLogs --prefix "[TIDE]" --gaps 60 --between "quest started" "copper delivered"
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 prefix mode: D:\StallLogs, any to any
   StarfieldLogs-20261122-190000.zip  3 lines, 1 gaps over 60 s, 1 pairs timed
 Report: ...\out\prefix-run20261221-233226.txt
@@ -437,7 +439,7 @@ Each mod has one JSON rule file. [`examples/example-beacon.logrules.json`](examp
 | `ignore` | These regexes (or `{"re", "why"}` pairs) match errors of the mod's scripts that are known and harmless. |
 | `show`, `means` | These hold free text for people. The report prints `means` when a rule isn't PASS. Other fields, such as the pack's `about` and `source`, are notes for people and are not read. |
 
-Regexes use Python syntax and match anywhere in a log line. Double the backslashes in JSON. Papyrus sometimes changes the case of a string it has seen before ("Started" can come out as "started"), so use `(?i:...)` around such words.
+Regexes use Python syntax and match anywhere in a log line. Double the backslashes in JSON. Papyrus sometimes changes the case of a string it has seen before ("Started" can come out as "started"), so use `(?i:...)` around such words. An `expect` rule that found nothing gets a hint about this; a `forbid` or `explain` rule gets none, so use `(?i:...)` there from the start.
 
 The example log has a script error from Example Beacon (`Cannot call Delete() on a None object`), and the beacon's rule file lists it under `ignore`. That is why the Example's error is not held against the mod, and the full report ends with this "Package checks" part:
 
@@ -449,20 +451,20 @@ Package checks
 
 ### What `{version}` does not cover
 
-These forms don't do what you might expect. The examples use version 1.0.
+If your rules use `{version}` with only words, spaces and backslashed brackets around it, as `version {version}` does, only the first two points below concern you. The examples use version 1.0. "Wrong PASS" means a rule accepts a line it shouldn't, so a wrong build can pass. "Wrong FAIL" means it misses the line of the right build (an `always` rule then FAILs). The two points about `forbid` rules say what happens to the rule.
 
-- **Optional text with a wildcard right after it:** `{version}(\\.\\d+)?.*ready` finds 1.0 but not 1.0.345. Put what the log has there between the two, such as a space: `{version}(\\.\\d+)? .*ready` finds both. A list of characters with a wildcard right after it is the same: `{version}[\\d.]+.*ready` doesn't find 1.0.345, and `{version}[\\d.]+ .*ready` does.
-- **Optional text with a wildcard right before it:** `game.*(2\\.)?{version}` finds "game is 1.0" but not "game is 2.1.0". Put what the log has there between the two here too: `game.* (2\\.)?{version}` finds both.
-- **Text joined to the version:** a hyphen or a plus sign with a letter or digit after it, and any underscore, count as more of the version. So `MyMod {version}` doesn't find "MyMod 1.0-started", and `MM_{version}` doesn't find "MM_1.0_Main". Put the joined text in the regex: `MyMod {version}-started`, `MM_{version}_Main`.
-- **Optional text after `{version}` inside `(?!...)`:** this is not supported in a rule for any other version. As a `forbid` rule, `version (?!{version}(\\.\\d+)?\\b)\\d` also finds 1.0.345, so the right build is a FAIL. Write `version (?!{version}\\b)(?!{version}\\.\\d)\\d` instead: it leaves 1.0 and 1.0.345 alone and finds 1.1 and 1.0b. If your log never adds to the version, `version (?!{version}\\b)\\d` is enough.
-- **The version's own digits after `(?!...)`:** as a `forbid` rule for any other version, `version (?!{version}\\b)1\\.\\d` finds 1.1 but not 1.0.1, so that wrong build is a PASS. End the rule with `\\d` instead of the digits: `version (?!{version}\\b)\\d` finds both.
-- **Text after a space:** `version {version}` also finds "version 1.0 beta". If the version ends the line, write `version {version}$`, which doesn't.
-- **A wildcard right before `{version}`:** with version 2, `started.*{version}` also finds 1.0-2, 1.0b2, 1.0+2 and 1.0_2. Put what the log has right before the version after the wildcard, such as a space: `started.* {version}` finds none of them.
-- **Optional text on a line that names another version first:** `version {version}(\\.\\d+)?` doesn't find "updated from version 1.0-beta to version 1.0.345". Add the word that stands before the right one: `to version {version}(\\.\\d+)?` finds it.
-- **Letters and digits after the version:** `\\w*` counts as your own text, unlike `.*` and `\\S*`, so `{version}\\w*` finds 1.0b too. So does a list of characters such as `[ -~]*` or `[\\w. ]*`: `{version}[ -~]*ready` finds "1.0.1 ready" too.
-- **The `(?a)` flag:** with it, `{version}\\b` finds 1.0.1 too. Leave the flag out.
-- **What stands after your own text:** it isn't checked, so `{version}\\.\\d+` finds 1.0.345b too.
-- **Square brackets without backslashes:** a regex reads them as a list of characters. So the prefix `[MyMod {version}]` matches almost every line, and `[MyMod {version}-beta]` is refused as a bad regex with exit code 2. Write `\\[MyMod {version}\\]` and `\\[MyMod {version}-beta\\]`.
+- **Text after a space (wrong PASS):** `version {version}` also finds "version 1.0 beta". If the version ends the line, write `version {version}$`, which doesn't.
+- **Text joined to the version (wrong FAIL):** a hyphen or a plus sign with a letter or digit after it, and any underscore, count as more of the version. So `MyMod {version}` doesn't find "MyMod 1.0-started", and `MM_{version}` doesn't find "MM_1.0_Main". Put the joined text in the regex: `MyMod {version}-started`, `MM_{version}_Main`.
+- **Square brackets without backslashes (wrong PASS):** a regex reads them as a list of characters. So the prefix `[MyMod {version}]` matches almost every line, and `[MyMod {version}-beta]` is refused as a bad regex with exit code 2. Write `\\[MyMod {version}\\]` and `\\[MyMod {version}-beta\\]`.
+- **A wildcard right before `{version}` (wrong PASS):** with version 2, `started.*{version}` also finds 1.0-2, 1.0b2, 1.0+2 and 1.0_2. Put what the log has right before the version after the wildcard, such as a space: `started.* {version}` finds none of them.
+- **Optional text with a wildcard right after it (wrong FAIL):** `{version}(\\.\\d+)?.*ready` finds 1.0 but not 1.0.345. Put what the log has there between the two, such as a space: `{version}(\\.\\d+)? .*ready` finds both. A list of characters with a wildcard right after it is the same: `{version}[\\d.]+.*ready` doesn't find 1.0.345, and `{version}[\\d.]+ .*ready` does.
+- **Optional text with a wildcard right before it (wrong FAIL):** `game.*(2\\.)?{version}` finds "game is 1.0" but not "game is 2.1.0". Put what the log has there between the two here too: `game.* (2\\.)?{version}` finds both.
+- **Optional text on a line that names another version first (wrong FAIL):** `version {version}(\\.\\d+)?` doesn't find "updated from version 1.0-beta to version 1.0.345". Add the word that stands before the right one: `to version {version}(\\.\\d+)?` finds it.
+- **Letters and digits after the version (wrong PASS):** `\\w*` counts as your own text, unlike `.*` and `\\S*`, so `{version}\\w*` finds 1.0b too. So does a list of characters such as `[ -~]*` or `[\\w. ]*`: `{version}[ -~]*ready` finds "1.0.1 ready" too.
+- **What stands after your own text (wrong PASS):** it isn't checked, so `{version}\\.\\d+` finds 1.0.345b too.
+- **Optional text after `{version}` inside `(?!...)` (a `forbid` rule: wrong FAIL):** this is not supported in a rule for any other version. As a `forbid` rule, `version (?!{version}(\\.\\d+)?\\b)\\d` also finds 1.0.345, so the right build is a FAIL. Write `version (?!{version}\\b)(?!{version}\\.\\d)\\d` instead: it leaves 1.0 and 1.0.345 alone and finds 1.1 and 1.0b. If your log never adds to the version, `version (?!{version}\\b)\\d` is enough.
+- **The version's own digits after `(?!...)` (a `forbid` rule: wrong PASS):** as a `forbid` rule for any other version, `version (?!{version}\\b)1\\.\\d` finds 1.1 but not 1.0.1, so that wrong build is a PASS. End the rule with `\\d` instead of the digits: `version (?!{version}\\b)\\d` finds both.
+- **The `(?a)` flag (wrong PASS):** with it, `{version}\\b` finds 1.0.1 too. Leave the flag out.
 
 ## Results
 
@@ -478,7 +480,7 @@ For example, [`examples/example-quiet.logrules.json`](examples/example-quiet.log
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-quiet.logrules.json
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
 Papyrus.0.log
   NOT SEEN (2 found) Example Quiet 0.2.0
 Report: ...\out\logcheck-20261109-095824-run20261122-191459.txt
@@ -511,8 +513,8 @@ The log says what was read (the input, how many logs, plugins.txt, the manifest)
 
 ```
 > python papyrus_log_check.py examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
-papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
-log: papyrus-log-check 0.6.2 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
+papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check
+log: papyrus-log-check 0.6.3 by Richard Bejtlich - MIT - https://github.com/taosecurity/papyrus-log-check; Python 3.13.15 on win32
 log: arguments: examples\Papyrus.0.log --rules examples\example-beacon.logrules.json --verbose
 log: input: log file examples\Papyrus.0.log: 1 files, 1 Papyrus log(s), plugins.txt none, manifest none
 log: rule file examples\example-beacon.logrules.json: mod Example Beacon 1.0.0, 3 expect, 1 forbid, 1 order, 0 explain rule(s)

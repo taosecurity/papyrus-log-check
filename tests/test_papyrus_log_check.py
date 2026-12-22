@@ -366,6 +366,13 @@ class TestRules(Base):
         with self.assertRaisesRegex(ValueError, r"bad regex in prefix: .* at position 14\."):
             plc.compile_re("MyMod {version} (ready", rules, "prefix")
 
+    def test_a_bad_regex_message_shows_the_rules_text(self):
+        """0.6.3: the message showed the {version} guard's own marker character."""
+        with self.assertRaises(ValueError) as cm:
+            plc.compile_re("[MyMod {version}-beta]", {"version": "1.0", "_path": "x"}, "prefix")
+        self.assertEqual(str(cm.exception), 'x has a bad regex in prefix: bad character range {version}-b '
+                                            'in "[MyMod {version}-beta]".')
+
     def test_a_build_with_a_plus_is_shown_as_another_version(self):
         """0.6.2: with text after {version}, the line of 1.0+build2 wasn't listed."""
         rule = self.check_line("1.0", r"\[TM {version}\] ready", "TM: [TM 1.0+build2] ready")
@@ -548,8 +555,21 @@ class TestWide(Base):
         self.assertIn(detail, whole_screen)
         self.assertNotIn("STOP", short_screen)
         self.assertEqual(short_json, whole_json)
+        flag = next(f for f in short_json["flags"] if f["kind"] == "windows event")   # 0.6.3: whole without --wide
+        self.assertEqual(flag["data"]["detail"], detail)
+        self.assertTrue(flag["text"].endswith(": " + detail))
         self.assertNotIn("_whole", json.dumps(short_json))
         self.assertNotIn('"whole"', json.dumps(short_json))
+
+    def test_a_flag_line_cut_on_the_screen_ends_in_dots(self):
+        """0.6.3: the screen cut a long FLAG line at 120 characters without a word."""
+        head = "2026-01-02T03:00:00 Application Error ID 1000: "
+        for length, cut in ((120, False), (121, True)):
+            with self.subTest(length=length):
+                detail = "B" * (length - len(head))
+                screen = self.go("short", detail)[2]
+                shown = (head + detail)[:117] + "..." if cut else head + detail
+                self.assertIn(f"  FLAG       windows event: {shown}\n", screen)
 
     def test_each_kind_of_cut_brings_the_note(self):
         self.assertIn(self.NOTE, self.go("A" * 200, "short")[0])
@@ -571,7 +591,8 @@ class TestWide(Base):
                     self.assertEqual(self.NOTE in report, len(first) > 200 and not argv)
                     flag = next(f for f in data["flags"] if f["kind"] == "windows event")
                     self.assertEqual(flag["data"]["module"], module)
-                    self.assertEqual(flag["data"]["detail"], first[:200])
+                    self.assertEqual(flag["data"]["detail"], first)
+                    self.assertIn(f": {first if argv else first[:200]}; {module}\n", report)
                     self.assertTrue(flag["text"].endswith("; " + module))
 
     def test_each_crash_event_keeps_its_own_module(self):
@@ -3181,6 +3202,113 @@ class TestPrefixMode(unittest.TestCase):
         finally:
             os.chdir(cwd)
         self.assertEqual(code, 1)   # the rule file under the current folder was found and the mod fails, as before
+
+
+class TestOtherLetterCase063(Base):
+    """0.6.3: an expect rule that found nothing shows the lines it would match in another letter case. A hint only."""
+    SENTENCE = ("             The rule would match in another letter case. To accept any letter case, "
+                "put (?i:...) around those words:\n")
+
+    def files(self, version, rules, lines, prefix=r"\[MM\]"):
+        log = os.path.join(self.dir, "Papyrus.0.log")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("".join(f"[12:00:01] {line}\n" for line in lines))
+        write_rules(self.root, "MyMod", dict({"mod": "My Mod", "version": version, "plugins": ["MyMod.esm"],
+                                              "prefix": prefix}, **rules))
+        return log, os.path.join(self.root, "MyMod", "testplan", "logrules.json")
+
+    def go(self, rules, lines, *argv, **kw):
+        log, path = self.files("1.0", rules, lines, **kw)
+        out = tempfile.mkdtemp(dir=self.dir)
+        screen = io.StringIO()
+        with contextlib.redirect_stdout(screen):
+            code = plc.main([log, "--rules", path, "--out", out] + list(argv))
+        names = sorted(os.listdir(out))
+        return code, screen.getvalue(), read(os.path.join(out, names[1])), json.loads(read(os.path.join(out, names[0])))
+
+    def test_which_rule_gets_the_hint(self):
+        ns, ok = plc.NOT_SEEN, plc.PASS
+        for version, kind, regex, line, status, case, other in (
+                ("1.0", "expect", "started, version {version}", "Started, version 1.0", ns, 1, 0),
+                ("1.0", "expect", "started, version {version}", "Started, version 1.0.1", ns, 0, 0),
+                ("1.0", "expect", "started, version {version}", "started, version 1.0.1", ns, 0, 1),
+                ("1.0-RC", "expect", "version {version}", "version 1.0-rc", ns, 1, 1),
+                ("1.0", "expect", "(?i)started", "Started", ok, 0, 0),
+                ("1.0", "expect", "(?i:created) ship", "Created Ship", ns, 1, 0),
+                ("1.0", "expect", "(?-i:created) ship", "Created Ship", ns, 0, 0),
+                ("1.0", "expect", "(?i){version} started", "1.0 STARTED", ok, 0, 0),
+                ("1.0", "expect", r"^\S+ \[MM\] [a-z]+ship$", "MYSHIP", ns, 1, 0),
+                # what the quick text test must not skip: alternatives, an optional letter, spaces a (?x) rule ignores
+                ("1.0", "expect", "created ship|made boat", "Made Boat", ns, 1, 0),
+                ("1.0", "expect", "shipx?s made", "Ships Made", ns, 1, 0),
+                ("1.0", "expect", r"(?x) made \ boat", "MADE BOAT", ns, 1, 0),
+                ("1.0", "forbid", "created", "Created Ship", ok, None, None),
+                ("1.0", "explain", "created", "Created Ship", ok, None, None)):
+            with self.subTest(regex=regex, line=line, kind=kind):
+                log, path = self.files(version, {kind: [{"id": "a", "re": regex}]}, ["[MM] x", f"[MM] {line}"])
+                rule = plc.check_mod(plc.load_rules(path), plc.Package(log), [])["rules"][0]
+                self.assertEqual((rule["status"], rule.get("other_case_count"), rule.get("other_version_count")),
+                                 (status, case, other))
+                if kind == "expect":
+                    self.assertEqual(len(rule["other_case_lines"]), case)
+                else:
+                    self.assertNotIn("other_case_lines", rule)
+
+    def test_a_rule_that_found_a_line_gets_no_hint(self):
+        _, screen, report, data = self.go({"expect": [{"id": "two", "re": "step", "min": 2}]}, ["[MM] step", "[MM] STEP"])
+        self.assertEqual((data["mods"][0]["rules"][0]["count"], data["mods"][0]["rules"][0]["other_case_count"]), (1, 0))
+        self.assertNotIn("letter case", report + screen)
+
+    def test_the_report_shows_the_lines_and_says_how_many_more(self):
+        rules = {"expect": [{"id": "ship", "re": "created ship", "means": "A ship was made."}]}
+        for lines, argv, shown in ((3, (), 3), (60, (), 5), (60, ("--max-lines", "2"), 2), (3, ("--max-lines", "0"), 0),
+                                   (60, ("--max-lines", "100"), 50)):
+            with self.subTest(lines=lines, argv=argv):
+                _, _, report, data = self.go(rules, [f"[MM] Created Ship {i}" for i in range(lines)], *argv)
+                part = report.split("             (A ship was made.)\n" + self.SENTENCE)[1].split("\n\n")[0]
+                self.assertEqual(part.count("Created Ship"), shown)
+                if lines > shown:
+                    self.assertIn(f"             ... and {lines - shown} more", part)
+                else:
+                    self.assertNotIn(" more", part)
+                rule = data["mods"][0]["rules"][0]
+                self.assertEqual((rule["other_case_count"], len(rule["other_case_lines"])), (lines, min(lines, 50)))
+
+    def test_a_prefix_in_another_case_does_not_lose_the_hint(self):
+        _, _, report, data = self.go({"expect": [{"id": "ship", "re": r"\] created ship"}]}, ["[MM] Created ship"],
+                                     prefix=r"\[mm\]")
+        self.assertIn("   Mod log lines: none. No line matched this rule file's prefix, but a line matches a rule below "
+                      "in another letter case.\n", report)
+        self.assertNotIn("never logged", report)
+        self.assertIn(self.SENTENCE, report)
+        self.assertEqual(data["mods"][0]["prefix_lines"], 0)
+
+    def test_the_screen_says_it_and_no_result_changes(self):
+        hint = "  (another letter case found, see the report)"
+        for extra, lines, line, code in (
+                ({"always": True}, ["[MM] Created ship"], "  FAIL       My Mod 1.0" + hint, 1),
+                ({}, ["[MM] Created ship"], "  PASS       My Mod 1.0" + hint, 0)):
+            with self.subTest(extra=extra):
+                rules = {"expect": [dict({"id": "ship", "re": "created ship"}, **extra),
+                                    {"id": "end", "re": "done"}], "order": [["ship", "end"]]}
+                got, screen, _, data = self.go(rules, lines)
+                self.assertEqual((got, screen.splitlines()[1]), (code, line))
+                statuses = [r["status"] for r in data["mods"][0]["rules"]]
+                self.assertEqual(statuses, [plc.FAIL if extra else plc.NOT_SEEN, plc.NOT_SEEN, plc.NOT_SEEN])
+
+    def test_a_line_a_forbid_or_explain_rule_found_is_not_never_logged(self):
+        for kind in ("forbid", "explain"):
+            with self.subTest(kind):
+                rules = {"expect": [{"id": "ship", "re": "quest started"}], kind: [{"id": "a", "re": "boom"}]}
+                _, _, report, _ = self.go(rules, ["boom"])
+                self.assertIn(FOUND_WITHOUT_PREFIX, report)
+                self.assertNotIn("never logged,", report)
+
+    def test_the_screen_says_both_hints(self):
+        rules = {"expect": [{"id": "v", "re": "started {version}"}, {"id": "s", "re": "created ship"}]}
+        _, screen, _, _ = self.go(rules, ["[MM] started 0.9", "[MM] Created ship"])
+        self.assertIn("  PASS       My Mod 1.0  (another version found, see the report)"
+                      "  (another letter case found, see the report)", screen.splitlines())
 
 
 if __name__ == "__main__":

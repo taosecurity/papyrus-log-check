@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.6.3 (unreleased)
+
+### What's new
+
+When an `expect` rule finds nothing only because the log writes the line in another letter case, the report now says so and shows the line. No PASS, FAIL, NOT SEEN, `RESULT:` or exit code changes. A run takes up to about a fifth longer than with 0.6.2.
+
+### Example
+
+A made-up mod's rule, `quest started, version {version}` with `"always": true`, and a log that writes "Quest started":
+
+    > python papyrus_log_check.py Papyrus.0.log --rules MyMod.logrules.json
+
+The screen shows:
+
+      FAIL       My Mod 1.0  (another letter case found, see the report)
+
+and the report:
+
+       FAIL      expect started (at least 1, always): 0 found
+                 The rule would match in another letter case. To accept any letter case, put (?i:...) around those words:
+                 Papyrus.0.log:1  [12:00:01] [MM] Quest started, version 1.0
+
+### Fixes
+
+- A new hint, shown above, for an `expect` rule that found nothing. The JSON has the lines in `other_case_lines` and their number in `other_case_count`. When no line matches the rule file's `prefix`, the report shows the hint too, where 0.6.2 said only that all rules are NOT SEEN.
+- When no line matches the `prefix` but a `forbid` or `explain` rule found a line, the report now says so. 0.6.2 said that the mod never logged, above that line.
+- The JSON now holds each Windows event line whole, in `text`, `data.detail` and `data.module`, with and without `--wide`. 0.6.2 cut them at 200 characters without saying so. The text report still cuts them unless `--wide`, and says so.
+- A long FLAG line that is cut on the screen now ends in `...`.
+- The message for a bad regex in a rule with `{version}`, such as `[MyMod {version}-beta]`, now shows the rule's text. 0.6.2 showed a character the tool uses inside itself.
+- The README's list "What `{version}` does not cover" now starts with who can skip it, and says for each form whether it gives a wrong PASS or a wrong FAIL. It also says that under `--root`, a loaded mod's rule file that uses `{version}` with no version stops the whole run with exit code 2.
+
+### Corrections
+
+- The 0.6.2 entry below says that with an empty or blank `version`, a `{version}` rule passed for every build. 0.6.1 did pass every build for an empty or missing version. For a version of only spaces it gave FAIL.
+
 ## 0.6.2 (2026-12-22)
 
 ### What's new

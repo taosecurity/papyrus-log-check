@@ -1,7 +1,7 @@
 # AGENTS.md: papyrus-log-check for AI assistants
 
 Plain steps for an AI assistant helping someone use papyrus-log-check. Every command here was run once on
-papyrus-log-check 0.6.2 before release. The [README](README.md) has the full description.
+papyrus-log-check 0.6.3 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -22,12 +22,12 @@ it to judge whether a mod is "good": its report is a reading aid, not a verdict.
 
 ## 3. Install
 
-Download `papyrus-log-check-0.6.2.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
+Download `papyrus-log-check-0.6.3.zip` from https://github.com/taosecurity/papyrus-log-check/releases and check it
 against the `.sha256` file:
 
-    certutil -hashfile papyrus-log-check-0.6.2.zip SHA256
+    certutil -hashfile papyrus-log-check-0.6.3.zip SHA256
 
-Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.6.2.zip.sha256` checks it.
+Unpack it anywhere. On Linux, `sha256sum -c papyrus-log-check-0.6.3.zip.sha256` checks it.
 
 ## 4. Prove the install works
 
@@ -83,6 +83,12 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   Keep `{version}` out of `prefix`: with it there, another build's lines don't count as the mod's, so the `always`
   rule doesn't FAIL and the exit code can be 0.
 
+- A rule found nothing although the line is in the log: when an `expect` rule that found nothing would match in
+  another letter case, the report says so and shows the line, the screen ends the mod's line in
+  `(another letter case found, see the report)`, and the JSON rule has `other_case_lines` (up to 50) and
+  `other_case_count` (all). It is a hint: no status or exit code changes. The fix is `(?i:...)` around the words
+  that differ. `forbid` and `explain` rules get no hint.
+
 - Start a rule file for a mod that doesn't log yet: follow the README section "Add logging to a Creation Kit mod"
   (one prefix, a `Log` helper, never `-release`), then copy `examples/starter-mymod.logrules.json` and change
   `mod`, `version`, `plugins`, `prefix` (without `{version}` in it) and the patterns. Check that the copy loads (exit 2 names a bad field):
@@ -123,10 +129,11 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   is plain text. A START with no END is also counted on screen, as `1 starts without an end`.
 
 - See long lines whole: add `--wide`. Without it the text report cuts long script error and Windows event lines (and says
-  so) and the screen cuts long FLAG lines. Prefix mode lines are always whole.
+  so) and the screen cuts long FLAG lines, ending them in `...`. Prefix mode lines are always whole.
   A Windows crash event names its faulting module when `events.txt` has that line, or a `P4:` line in a Windows
   Error Reporting `APPCRASH` event; on screen a long FLAG line may need `--wide` to show it. In the JSON flag,
-  `data.module` holds a line (up to 200 characters), not only the file name: `Faulting module name:` and the file
+  `text`, `data.detail` and `data.module` hold the whole line, with or
+  without `--wide`. `data.module` is a line, not only the file name: `Faulting module name:` and the file
   name, then the version and time stamp when the event's own line has them (an `APPCRASH` event gives the name only).
   `--max-lines` must be 0 or more (1 or more in the prefix mode). The script error list
   shows the first 10 kinds of error and warning, errors first (2 x `--max-lines`), and says how many more there are;

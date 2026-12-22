@@ -40,7 +40,7 @@ import zipfile
 _WINDOWS = os.name == "nt"  # Windows-only advice (the 260-character path limit)
 
 TOOL = "papyrus-log-check"
-VERSION = "0.6.2"
+VERSION = "0.6.3"
 # Attribution (the author's request, 2026-11-11): in the report's first line, --version and the JSON.
 AUTHOR = "Richard Bejtlich"
 LICENSE_NAME = "MIT"
@@ -508,9 +508,7 @@ class Package:
                     part, text = "module", "Faulting module name: " + p4.group(1)
                 else:
                     continue
-                out[-1][part] = text[:200]
-                if len(text) > 200:   # 0.6.0: for --wide; package_checks takes it out again
-                    out[-1].setdefault("whole", {})[part] = text
+                out[-1][part] = text   # 0.6.3: whole, for the JSON; the report cuts it
         return out
 
     def stamp(self):
@@ -704,7 +702,39 @@ def compile_re(pattern, rules, where, flags=0):
         rx = re.compile(fill(pattern, rules), flags)
         return _VersionRegex(rx, pattern, rules["version"]) if "{version}" in pattern else rx
     except re.error as e:
-        raise ValueError(f"{rules['_path']} has a bad regex in {where}: {e}.")
+        msg = str(e)
+        if _VersionRegex.MARK in msg:   # 0.6.3: the error is from the guard's own copy, so show the rule's text instead
+            msg = f"{re.sub(_VersionRegex.MARK + '+', '{version}', e.msg)} in \"{pattern}\""
+        raise ValueError(f"{rules['_path']} has a bad regex in {where}: {msg}.")
+
+
+def needed_text(pattern):
+    """0.6.3: the longest plain text every match of the pattern holds, in lower case ("" when there is none). A search
+    that ignores letter case is slow, so it runs only on the lines that hold this text."""
+    best = run = ""
+    for op, value in re._parser.parse(pattern):   # only the top level: all of it is needed for a match
+        run = run + chr(value) if str(op) == "LITERAL" and value < 128 else ""
+        best = max(best, run, key=len)
+    return best.lower()
+
+
+def lowered(src):
+    """The log lines with their lower-case text, made once for all rules, and that text as one string."""
+    if not hasattr(src, "_lowered"):
+        lines = [(i, n, t, t.lower()) for i, n, t in all_lines(src)]
+        src._lowered = lines, "\n".join(line[3] for line in lines)
+    return src._lowered
+
+
+def other_case(e, rules, src):
+    """0.6.3: the lines an expect rule that found nothing would match in another letter case. A hint: no status or
+    count uses them."""
+    rx = compile_re(e["re"], rules, f"expect '{e['id']}'", re.I)
+    need = needed_text(fill(e["re"], rules))
+    lines, whole = lowered(src)
+    if need not in whole:   # most rules: their text is nowhere in the log
+        return []
+    return [ref(src, i, n, t) for i, n, t, low in lines if need in low and rx.search(t)]
 
 
 def find_rule_files(root, mods=None):
@@ -944,12 +974,16 @@ def check_mod(rules, pkg, blocks, keep=50):
             except re.error:  # 0.4.4 (C3): e.g. a quantifier right after {version}; skip the other-version search
                 any_rx = None
             other_version = [ref(src, i, n, t) for i, n, t in all_lines(src) if any_rx.search(t)] if any_rx else []
+        any_case = []
+        if not hits and not getattr(rx, "rx", rx).flags & re.I:   # (?i) at the front already ignores it
+            any_case = other_case(e, rules, src)
         res["rules"].append({"kind": "expect", "id": e["id"], "status": status, "min": need,
                              "always": bool(e.get("always")), "count": len(hits),
                              "pattern": fill(e["re"], rules), "means": e.get("means", ""),
                              "lines": [ref(src, *h) for h in hits[:keep]],
                              "other_version_lines": other_version[:keep],
-                             "other_version_count": len(other_version)})   # 0.6.2: all of them, past keep too
+                             "other_version_count": len(other_version),    # 0.6.2: all of them, past keep too
+                             "other_case_lines": any_case[:keep], "other_case_count": len(any_case)})
 
     # order rules
     for seq in rules["order"]:
@@ -1044,12 +1078,11 @@ def package_checks(pkg, blocks, our_blocks_ids):
         flags.append({"kind": "crash log", "text": f"{c['file']} ({c['exception']} at {c['address']})"
                       if c["exception"] else c["file"], "data": c})
     for e in pkg.events():
-        whole = e.pop("whole", None)
         head = f"{e['time']} {e['source']} ID {e['id']}: "
-        parts = {k: e[k] for k in ("detail", "module") if k in e}
-        flags.append({"kind": "windows event", "text": head + "; ".join(parts.values()), "data": e})
-        if whole:
-            flags[-1]["_whole"] = head + "; ".join({**parts, **whole}.values())   # not part of the JSON: _run takes it out before writing
+        parts = [e[k] for k in ("detail", "module") if k in e]
+        flags.append({"kind": "windows event", "text": head + "; ".join(parts), "data": e})
+        if any(len(x) > 200 for x in parts):   # not part of the JSON: _run takes it out before writing
+            flags[-1]["_short"] = head + "; ".join(x[:200] for x in parts)
     susp = [ref(pkg, i, n, t) for i, n, t in all_lines(pkg) if SUSPENDED_RE.search(t)]
     if susp:
         flags.append({"kind": "suspended stacks", "text": f"{len(susp)} line(s), first {susp[0]['log']}:{susp[0]['line']}",
@@ -1143,10 +1176,13 @@ def text_report(data, max_lines, wide=False):
                        f"last {r['last_prefix']['log']}:{r['last_prefix']['line']})")
         elif explain_only:
             out.append("   Lines read: none. No line matched this rule file's prefix.")
-        elif any(x["kind"] == "expect" and (x["lines"] or x["other_version_lines"]) for x in r["rules"]):
+        elif any(x.get("lines") or x.get("other_version_lines") for x in r["rules"]):   # 0.6.3: forbid and explain too
             # 0.6.2: "never logged" was wrong here. Whose line it is can't be known: another build's or another mod's.
             out.append("   Mod log lines: none. No line matched this rule file's prefix, but a rule below found a line "
                        "(see which mod and version wrote it).")
+        elif any(x.get("other_case_lines") for x in r["rules"]):   # 0.6.3: the prefix differs only in case
+            out.append("   Mod log lines: none. No line matched this rule file's prefix, but a line matches a rule below "
+                       "in another letter case.")
         else:
             out.append("   Mod log lines: none. The mod never logged, so its features were probably not tested, or logging is off.")
             if (r["rules"] and all(x["status"] == NOT_SEEN for x in r["rules"])
@@ -1184,6 +1220,14 @@ def text_report(data, max_lines, wide=False):
                     out.append(f"                at {cut(ln['at'])}")
             if x.get("count", 0) > len(shown):
                 out.append(f"             ... and {x['count'] - len(shown)} more")
+            if x.get("other_case_count"):
+                out.append("             The rule would match in another letter case. To accept any letter case, "
+                           "put (?i:...) around those words:")
+                shown = x["other_case_lines"][:max_lines]
+                for ln in shown:
+                    out.append(f"             {fmt_line(ln)}")
+                if x["other_case_count"] > len(shown):
+                    out.append(f"             ... and {x['other_case_count'] - len(shown)} more")
             if x.get("other_version_lines"):
                 out.append("             The same line was found with another version (was a different build installed?):")
                 shown = x["other_version_lines"][:max_lines]
@@ -1208,10 +1252,9 @@ def text_report(data, max_lines, wide=False):
     if not data["flags"]:
         out.append("  The input has no crash logs, Windows crash events or suspended stacks.")
     for f in data["flags"]:
-        if "_whole" in f:
-            if not wide:
-                cut_lines.append(True)
-            out.append(f"  FLAG {f['kind']}: {f['_whole'] if wide else f['text']}")
+        if "_short" in f and not wide:
+            cut_lines.append(True)
+            out.append(f"  FLAG {f['kind']}: {f['_short']}")
         else:
             out.append(f"  FLAG {f['kind']}: {f['text']}")
     for i in data["other_errors"]:
@@ -1842,16 +1885,21 @@ def _run(args, opened):
     report = text_report(data, 5 if args.max_lines is None else args.max_lines, args.wide)
     flag_lines = []   # for stdout, which keeps a flag short unless --wide
     for fl in flags:
-        whole = fl.pop("_whole", fl["text"])
-        flag_lines.append((fl["kind"], whole if args.wide else fl["text"][:120]))
+        fl.pop("_short", None)
+        text = fl["text"]
+        if not args.wide and len(text) > 120:   # 0.6.3: a cut line ends in ..., so it can't pass for a whole one
+            text = text[:117] + "..."
+        flag_lines.append((fl["kind"], text))
     base = _write_reports(out_dir, base, report, data)
     Log.write(f"wrote {base}.txt and {base}.json; overall {data['overall']}")
 
     print(one_line(pkg.name))
     for r in results:
         other = any(x.get("other_version_count") for x in r["rules"])   # 0.6.2: only the report said it
+        case = any(x.get("other_case_count") for x in r["rules"])
         print(one_line(f"  {shown_status(r):<10} {r['mod']} {r['version']}"
-                       + ("  (another version found, see the report)" if other else "")))
+                       + ("  (another version found, see the report)" if other else "")
+                       + ("  (another letter case found, see the report)" if case else "")))
     for n in not_loaded:
         print(one_line(f"  {NOT_LOADED:<10} {n['mod']} {n['version']}"))
     for e in rule_errors:
