@@ -229,7 +229,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--between START END` | In the prefix mode, this times each line that matches the regex START to the next line that matches the regex END. `[` and `]` have a meaning in a regex, so the text `[MyMod]` is written `\[MyMod\]`. |
 | `--version` | This prints the version and license, then exits. |
 
-When an `expect` rule with `{version}` finds nothing, the report also shows the same line logged with any other version, and the mod's line on the screen ends in `(another version found, see the report)`, even when it says PASS. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
+When an `expect` rule with `{version}` finds nothing, the report also shows the same line logged with any other version that starts with a digit (or with a `v` and a digit), and the mod's line on the screen ends in `(another version found, see the report)`, even when it says PASS. That usually means a different build was installed. The text report shows the first of those lines (as many as `--max-lines`, and never more than 50) and says how many more there are; the JSON keeps up to 50 and counts them all in `other_version_count`.
 
 Each run writes two files, named after the input's time stamp and the time of the run, so nothing is ever overwritten. A second run in the same second gets `-2` added, as in the starter example above.
 

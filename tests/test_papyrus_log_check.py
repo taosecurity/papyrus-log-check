@@ -256,6 +256,17 @@ class TestRules(Base):
                       (r"\S*", "1.0.1"), (r"( ready)?", "1.0.1"), (r"[\s\S]*", "1.0.1"),
                       # the rule allows more of the version, but not this
                       (r"[a-z]?", "1.0.1"), (r"\w*", "1.0.1"), (r"(\.\d+)?", "1.0-beta"), (r"(\.\d+)?", "1.0b"))]
+        # a wildcard after the version doesn't say what may follow it, whatever the regex wants after the wildcard
+        table += [("1.0", plain + more, "version " + logged, status) for more, wrong, right in (
+                      (r".*?\d+", "1.0.1, 3 quests", "1.0, 3 quests"), (r"\D+\d+", "1.0.1, 3 quests", "1.0, 3 quests"),
+                      (r".*\d", "1.0.1 ready", "1.0 ready 2"), (r".*[a-z]", "1.0-beta", "1.0 ready"))
+                  for logged, status in ((wrong, plc.FAIL), (right, plc.PASS))]
+        table += [("1", plain + r".+?[0-9]", "version 110 in 7 s", plc.FAIL), ("1", plain + r".+?[0-9]", "version 1 in 7 s", plc.PASS)]
+        # a version that starts with a letter, one with all ten digits, and one in a look-behind
+        table += [("v1.0", plain, "version v1.0", plc.PASS), ("v1.0", plain, "version v1.0.1", plc.FAIL),
+                  ("0123456789", loose, "version 0123456789.1", plc.FAIL),
+                  ("1.0", r"(?<={version}|dev) ready", "version 1.0 ready", plc.PASS),
+                  ("1.0", r"(?<={version}|dev) ready", "version 11.0 ready", plc.FAIL)]
         for version, regex, logged, status in table:
             with self.subTest(version=version, regex=regex, logged=logged):
                 rule = self.check_line(version, regex, f"TM: started, {logged}")
@@ -268,6 +279,12 @@ class TestRules(Base):
         rx = plc.compile_re(r"version (?!{version})", {"version": "1.0", "_path": "x"}, "forbid 'x'")
         found = [t for t in ("version 1.0", "version 1.0, ready", "version 1.0.1", "version 1.0b", "version 2.0") if rx.search(t)]
         self.assertEqual(found, ["version 1.0.1", "version 1.0b", "version 2.0"])
+
+    def test_a_line_the_rule_cannot_match_is_not_checked_for_the_version(self):
+        """0.6.2: with version 1, every 1 in every line of the log was checked, which made a large log slow."""
+        rx = plc.compile_re("MyMod: started.*{version}", {"version": "1", "_path": "x"}, "expect 'x'")
+        with unittest.mock.patch.object(plc._VersionRegex, "is_version", side_effect=AssertionError("checked")):
+            self.assertIsNone(rx.search("[11/22/2026 - 10:11:12AM] OtherMod: 1 of 10 ready"))
 
     def test_a_version_does_not_change_the_authors_regex(self):
         """0.6.2: brackets without backslashes around {version} still load, and an error's position is the author's."""
