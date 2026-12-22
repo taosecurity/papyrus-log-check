@@ -358,6 +358,22 @@ class TestWide(Base):
                 rule = next(x for x in data["mods"][0]["rules"] if "groups" in x)
                 self.assertEqual(len(rule["groups"]), kinds)
 
+    def test_the_kinds_left_out_can_be_warnings_and_the_help_says_so(self):
+        """0.6.1: the list holds warnings after the errors, and the help called every kind an error."""
+        import contextlib
+        import io
+        more = "".join(f"[10:00:02] {kind}: TEST_Script {kind}{i:02d}\n"
+                       for kind, n in (("warning", 12), ("error", 2)) for i in range(n))
+        report, _, _ = self.go("short", "short", more=more)
+        part = report.split("script errors:")[1].split("Package checks")[0]
+        self.assertEqual((part.count("x error: "), part.count("x warning: ")), (3, 7))
+        self.assertLess(part.rindex("x error: "), part.index("x warning: "))
+        self.assertIn("... and 5 more kind(s) ", part)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            plc.main(["--help"])
+        self.assertIn("kinds of error and warning, errors first", " ".join(out.getvalue().split()))
+
 
 class TestPlainInput(Base):
     """A single Papyrus log, or a folder of them, instead of a zip."""

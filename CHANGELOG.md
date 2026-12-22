@@ -22,8 +22,8 @@ And the crash event now names the module:
 
 ### Fixes
 
-- A Windows crash event now names its faulting module. 0.6.0 has the bug: it kept only the first text line of an event, so the report and the JSON left out the `Faulting module name:` line. The JSON flag holds it in a new key, `data.module`, and the screen usually shows it only with `--wide`.
-- The script error list now says how many kinds of error it left out. 0.6.0 has the bug: its text report listed the first 10 kinds (2 x `--max-lines`) and stopped without a word. The JSON report always held every kind.
+- A Windows crash event now names its faulting module, when the event's text is in English. 0.6.0 has the bug: it kept only the first text line of an event, so the report and the JSON left out the `Faulting module name:` line. The JSON flag holds it in a new key, `data.module`, and the screen usually shows it only with `--wide`.
+- The script error list now says how many kinds of error and warning it left out. 0.6.0 has the bug: its text report listed the first 10 kinds (2 x `--max-lines`) and stopped without a word. The JSON report always held every kind.
 
 ## 0.6.0 (2026-12-21)
 

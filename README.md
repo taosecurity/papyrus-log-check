@@ -195,6 +195,7 @@ A folder or zip may also hold these files:
 - **`plugins.txt`** is the game's plugin list. When it is there, a mod whose plugin isn't active is shown as NOT LOADED and isn't checked. When it is missing, a mod's own `.esm` plugins aren't looked up, so a mod is never shown as NOT LOADED because of them, and the report says so (official masters are still checked as below). A rule file whose only plugins are official masters always counts as active, because the game loads them without listing them there: `Starfield.esm`, the DLC masters (`Constellation.esm`, `OldMars.esm`, `ShatteredSpace.esm`), the `SFBGS*.esm` updates and `BlueprintShips-<official>.esm`. When the input is a collector package whose manifest lists the Data folder's plugins (`listing.dataPlugins`), an official master that isn't in that list doesn't count (`Starfield.esm` always does). In a file that also names other plugins, only those are looked up.
 - **The collector's lists** in `manifest.json` (`listing.dataPlugins` and `listing.sfsePluginDlls`) are used as above. A Data plugin list without `Starfield.esm` counts as no list, and so do both empty lists when the collector didn't find the game folder (an empty `gamePath`), a `listing` that isn't an object, and a `dataPlugins` or `sfsePluginDlls` value that is missing or isn't a list. Stray .dll files in the input never stand in for a list the manifest lacks. Entries may be `{"name": ...}` objects or plain names, a path is cut to its file name, and an entry with no file name is skipped.
 - **Crash logs** (`Crashlog*.txt`, `crash-*.log`, or files in a `crashlogs` folder) are listed as FLAG lines.
+- **`events.txt`** holds Windows crash and hang events that a log collector saved, and each one is listed as a FLAG line. Each event starts with a line such as `==== 2026-11-22T19:20:00 Application Error ID 1000`, followed by the event's text. Text before the first such line is ignored. The module that crashed is found by its English label, `Faulting module name:`.
 - **An SFSE plugin's own log** is checked when a rule file names it in `logs`.
 
 ## Running it
@@ -214,7 +215,7 @@ python papyrus_log_check.py --logs-dir FOLDER --prefix TEXT [--scripts TEXT] [--
 | `--mods A,B` | With `--root`, this checks only the project folders you name. |
 | `--logs-dir FOLDER` | When no INPUT is given, this checks the newest `.zip` in the folder. "Newest" goes by the `yyyymmdd-hhmmss` stamp in the file name, or else by file time. The environment variable `PAPYRUS_LOG_CHECK_LOGS` does the same. |
 | `--out FOLDER` | This sets where the reports go. Without it, the reports go into the `out\` folder next to the script (the tool's own folder), not the folder you ran the command from. |
-| `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. The script error list shows the first 2 x N kinds of error (10 by default) and says how many more there are; the JSON report holds every kind. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
+| `--max-lines N` | This sets how many matching lines the text report shows per rule. The default is 5, and the JSON report keeps up to 50. The script error list shows the first 2 x N kinds of error and warning, errors first (10 by default), and says how many more there are; the JSON report holds every kind. In the prefix mode it sets how many lines, gaps and pairs the text report shows per zip (default: all), and the JSON always holds them all. |
 | `--wide` | This shows every line whole (see "Long lines" below). In the prefix mode it changes nothing, because those lines are already whole. |
 | `--set-version MyMod=0.9.1` | This checks a mod as another version than its rule file says (give the mod name or project folder). It is for rechecking older logs, and you can repeat it. When the log was written by yet another version, a rule with `{version}` FAILs, and the report shows the version the log has. |
 | `--verbose` | This prints a troubleshooting log on stderr (see below). |
@@ -273,7 +274,7 @@ Some lines in this report are cut short. Run again with --wide to see every line
              1x error: Property DeliveryMarkerReference on script TWE:ErrandQuestScript attached to TWE_ErrandQuest (0100080A) cannot be bound because alias DeliveryMarker on quest TWE_ErrandQuest is not the right type
 ```
 
-The script error list is a separate limit: it shows the first 10 kinds of error (2 x `--max-lines`) and ends with `... and N more kind(s) (the JSON has every one)` when it leaves some out. `--wide` doesn't lengthen it; a larger `--max-lines` does.
+The script error list is a separate limit: it shows the first 10 kinds of error and warning, errors first (2 x `--max-lines`), and ends with `... and N more kind(s) (the JSON has every one)` when it leaves some out. `--wide` doesn't lengthen it; a larger `--max-lines` does.
 
 ## Check a quest's stages
 
@@ -467,7 +468,7 @@ Warnings that name the mod's scripts are listed, but they don't fail the mod. Er
 
 Text from the logs, rule files and manifest is shown with control characters as `\xNN`, so escape codes hidden in a shared log can't change your terminal.
 
-FLAG lines at the end of the report aren't tied to one mod. They report crash logs in the input and suspended-stack lines, which mean the Papyrus engine was falling behind.
+FLAG lines at the end of the report aren't tied to one mod. They report crash logs in the input, Windows crash and hang events, warnings from the log collector, and suspended-stack lines, which mean the Papyrus engine was falling behind.
 
 The tool's report is a reading aid for mod authors and testers, not a verdict on the mod.
 

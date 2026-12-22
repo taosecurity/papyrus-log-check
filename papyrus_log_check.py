@@ -1896,7 +1896,7 @@ def _main(argv):
                     help="This sets the output folder. Without it, the reports go into the out\\ folder next to this script, not the current folder.")
     ap.add_argument("--max-lines", type=int, default=None, metavar="N",
                     help="This sets how many matching lines the text report shows per rule (default 5). "
-                         "The script error list shows the first 2 x N kinds of error (default 10) and says how many more there are. "
+                         "The script error list shows the first 2 x N kinds of error and warning, errors first (default 10), and says how many more there are. "
                          "In the prefix mode it caps the lines, gaps and pairs shown per zip (default: no cap; the JSON always holds them all).")
     ap.add_argument("--wide", action="store_true",
                     help="This shows every line whole. Without it, the text report cuts long script error and event lines "
