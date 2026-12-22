@@ -1099,7 +1099,7 @@ def text_report(data, max_lines, wide=False):
         else:
             out.append("   Mod log lines: none. The mod never logged, so its features were probably not tested, or logging is off.")
             if (r["rules"] and all(x["status"] == NOT_SEEN for x in r["rules"])
-                    and not any(x.get("warnings") for x in r["rules"])):
+                    and not any(x.get("warnings") or x.get("other_version_lines") for x in r["rules"])):
                 out.append(f"   All {len(r['rules'])} rules are NOT SEEN, and its scripts logged no errors.")
                 out.append("")
                 continue

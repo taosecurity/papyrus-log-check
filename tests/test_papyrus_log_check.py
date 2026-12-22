@@ -362,6 +362,25 @@ class TestWide(Base):
                 self.assertEqual(rule["other_version_count"], lines)
                 self.assertEqual(len(rule["other_version_lines"]), min(lines, 50))
 
+    def test_a_version_in_the_prefix_does_not_hide_the_lines_of_another_build(self):
+        """0.6.2: with {version} in the prefix, a log of another build gave only "All 1 rules are NOT SEEN"."""
+        write_rules(self.root, "TestMod", {
+            "mod": "Test Mod", "version": "1.2.0", "plugins": ["TestMod.esm"], "prefix": "\\[TM {version}\\]",
+            "expect": [{"id": "ready", "re": "\\[TM {version}\\] ready"}]})
+        path = os.path.join(self.dir, "Papyrus.0.log")
+        for line, seen in (("[10:00:02] [TM 0.9.0] ready", True), ("[10:00:02] [Other] ready", False)):
+            with self.subTest(seen=seen):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(line + "\n")
+                out = tempfile.mkdtemp(dir=self.dir)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    plc.main([path, "--rules", os.path.join(self.root, "TestMod", "testplan", "logrules.json"), "--out", out])
+                report = read(os.path.join(out, sorted(os.listdir(out))[1]))
+                self.assertIn("   Mod log lines: none.", report)
+                self.assertEqual("The same line was found with another version" in report, seen)
+                self.assertEqual("[TM 0.9.0] ready" in report, seen)
+                self.assertEqual("rules are NOT SEEN, and its scripts logged no errors" in report, not seen)
+
     def test_a_negative_max_lines_is_refused_and_0_counts_every_line_it_leaves_out(self):
         """0.6.2: -1 was accepted and dropped the last line of each list."""
         for n in ("-1", "-5"):
