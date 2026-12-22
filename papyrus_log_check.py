@@ -1190,6 +1190,9 @@ def text_report(data, max_lines, wide=False):
                 out.append(f"   All {len(r['rules'])} rules are NOT SEEN, and its scripts logged no errors.")
                 out.append("")
                 continue
+        if not r["prefix_lines"] and any(x.get("other_case_lines") for x in r["rules"]):   # 0.6.3
+            out.append("   If the prefix differs only in letter case too, put (?i:...) around it as well: until a line matches "
+                       "the prefix, an always rule that finds nothing is NOT SEEN, not FAIL.")
         for x in r["rules"]:
             if x["kind"] == "expect":
                 req = f"at least {x['min']}" + (", always" if x["always"] else "")

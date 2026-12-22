@@ -87,7 +87,8 @@ It prints `PASS       Example Beacon 1.0.0` and the two report paths, and exits 
   another letter case, the report says so and shows the line, the screen ends the mod's line in
   `(another letter case found, see the report)`, and the JSON rule has `other_case_lines` (up to 50) and
   `other_case_count` (all). It is a hint: no status or exit code changes. The fix is `(?i:...)` around the words
-  that differ. `forbid` and `explain` rules get no hint.
+  that differ, and around the `prefix` too if it differs (until a line matches the `prefix`, an `always` rule that
+  finds nothing is NOT SEEN, not FAIL). `forbid` and `explain` rules get no hint.
 
 - Start a rule file for a mod that doesn't log yet: follow the README section "Add logging to a Creation Kit mod"
   (one prefix, a `Log` helper, never `-release`), then copy `examples/starter-mymod.logrules.json` and change

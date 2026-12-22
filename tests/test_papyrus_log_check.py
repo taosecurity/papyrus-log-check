@@ -558,8 +558,7 @@ class TestWide(Base):
         flag = next(f for f in short_json["flags"] if f["kind"] == "windows event")   # 0.6.3: whole without --wide
         self.assertEqual(flag["data"]["detail"], detail)
         self.assertTrue(flag["text"].endswith(": " + detail))
-        self.assertNotIn("_whole", json.dumps(short_json))
-        self.assertNotIn('"whole"', json.dumps(short_json))
+        self.assertNotIn('"_', json.dumps(short_json))   # the report's cut copy is not for the JSON
 
     def test_a_flag_line_cut_on_the_screen_ends_in_dots(self):
         """0.6.3: the screen cut a long FLAG line at 120 characters without a word."""
@@ -3282,6 +3281,20 @@ class TestOtherLetterCase063(Base):
         self.assertNotIn("never logged", report)
         self.assertIn(self.SENTENCE, report)
         self.assertEqual(data["mods"][0]["prefix_lines"], 0)
+
+    def test_a_prefix_in_another_case_is_part_of_the_advice(self):
+        """Changing only the rule gave a PASS while another always rule was not enforced: the prefix still found nothing."""
+        advice = "put (?i:...) around it as well"
+        ready = {"id": "ready", "re": r"\[mm\] ready", "always": True}
+        for prefix, started, code, status, shown in ((r"\[mm\]", r"\[mm\] started", 0, plc.NOT_SEEN, True),
+                                                     (r"(?i:\[mm\])", r"\[mm\] started", 1, plc.FAIL, False),
+                                                     (r"(?i:\[mm\])", r"(?i:\[mm\] started)", 1, plc.FAIL, False)):
+            for explain in ([], [{"id": "engine", "re": "Cannot call"}]):   # an explain rule's line must not hide it
+                with self.subTest(prefix=prefix, started=started, explain=bool(explain)):
+                    got, _, report, data = self.go({"expect": [{"id": "started", "re": started, "always": True}, ready],
+                                                    "explain": explain},
+                                                   ["[MM] Started", "error: Cannot call X"], prefix=prefix)
+                    self.assertEqual((got, data["mods"][0]["status"], advice in report), (code, status, shown))
 
     def test_the_screen_says_it_and_no_result_changes(self):
         hint = "  (another letter case found, see the report)"

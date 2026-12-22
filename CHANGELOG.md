@@ -4,7 +4,7 @@
 
 ### What's new
 
-When an `expect` rule finds nothing only because the log writes the line in another letter case, the report now says so and shows the line. No PASS, FAIL, NOT SEEN, `RESULT:` or exit code changes. A run takes up to about a fifth longer than with 0.6.2.
+When an `expect` rule finds nothing only because the log writes the line in another letter case, the report now says so and shows the line. No PASS, FAIL, NOT SEEN, `RESULT:` or exit code changes. In our runs on real logs, 0.6.3 took up to about a fifth longer than 0.6.2.
 
 ### Example
 
@@ -24,7 +24,7 @@ and the report:
 
 ### Fixes
 
-- A new hint, shown above, for an `expect` rule that found nothing. The JSON has the lines in `other_case_lines` and their number in `other_case_count`. When no line matches the rule file's `prefix`, the report shows the hint too, where 0.6.2 said only that all rules are NOT SEEN.
+- A new hint, shown above, for an `expect` rule that found nothing. The JSON has the lines in `other_case_lines` and their number in `other_case_count`. When no line matches the rule file's `prefix`, the report shows the hint too, where 0.6.2 said only that all rules are NOT SEEN, and it says to change the `prefix` too if that differs in letter case.
 - When no line matches the `prefix` but a `forbid` or `explain` rule found a line, the report now says so. 0.6.2 said that the mod never logged, above that line.
 - The JSON now holds each Windows event line whole, in `text`, `data.detail` and `data.module`, with and without `--wide`. 0.6.2 cut them at 200 characters without saying so. The text report still cuts them unless `--wide`, and says so.
 - A long FLAG line that is cut on the screen now ends in `...`.
