@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+### What's new
+
+- `--gaps SECONDS` (prefix mode) lists every silence longer than that between two of a mod's lines in one log, and names a save loaded or made in between.
+- `--between START END` (prefix mode) times each line that matches the regex START to the next line that matches the regex END.
+- `--wide` shows every line whole. Without it, a text report that cut a line now says so.
+
+### Example
+
+A made-up mod whose quest stalled, in a made-up collector zip:
+
+    > python papyrus_log_check.py --logs-dir D:\StallLogs --prefix "[TIDE]" --gaps 60 --between "quest started" "copper delivered"
+    ...
+    RESULT: FOUND, 3 lines in 1 of 1 zips (prefix [TIDE]: 3), 1 gaps over 60 s, 1 pairs timed
+
+The text report holds:
+
+      GAP 212 s (3 min 32 s), Papyrus.0.log:3 to Papyrus.0.log:6; a save was loaded at line 5; the game was saved at line 4
+          [19:00:40] [TIDE] stage 20: letter read
+          [19:04:12] [TIDE] stage 30: copper delivered
+      PAIR 249 s (4 min 9 s), Papyrus.0.log:2 to Papyrus.0.log:6; a save was loaded at line 5; the game was saved at line 4
+          [19:00:03] [TIDE] stage 10: quest started
+          [19:04:12] [TIDE] stage 30: copper delivered
+
+And for a long script error line of a made-up mod:
+
+    > python papyrus_log_check.py Papyrus.0.log --rules examples\example-quest.logrules.json --wide
+
+    1x error: Property DeliveryMarkerReference on script TWE:ErrandQuestScript attached to TWE_ErrandQuest (0100080A) cannot be bound because alias DeliveryMarker on quest TWE_ErrandQuest is not the right type
+
+Without `--wide` that line ends at `quest TW`, and the report ends with "Some lines in this report are cut short."
+
+### Changes
+
+- The shared test cases close the files they read.
+
 ## 0.5.2 (2026-12-17)
 
 ### What's new

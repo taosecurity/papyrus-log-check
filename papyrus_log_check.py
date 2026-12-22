@@ -21,6 +21,7 @@ Usage:
   python -I papyrus_log_check.py INPUT --rules mymod.logrules.json [--rules other.json]
   python -I papyrus_log_check.py INPUT --root DIR [--mods A,B]
   python -I papyrus_log_check.py --logs-dir DIR ...      (newest zip in DIR)
+  python -I papyrus_log_check.py --logs-dir DIR --prefix TEXT [--gaps SECONDS] [--between START END]
 Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = usage, rule file or input error, or a report that couldn't be written.
 """
 
@@ -38,7 +39,7 @@ import zipfile
 _WINDOWS = os.name == "nt"  # Windows-only advice (the 260-character path limit)
 
 TOOL = "papyrus-log-check"
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 # Attribution (the author's request, 2026-11-11): in the report's first line, --version and the JSON.
 AUTHOR = "Richard Bejtlich"
 LICENSE_NAME = "MIT"
@@ -488,6 +489,8 @@ class Package:
                 out.append({"time": m.group(1), "source": m.group(2), "id": int(m.group(3))})
             elif out and line.strip() and "detail" not in out[-1]:
                 out[-1]["detail"] = line.strip()[:200]
+                if len(line.strip()) > 200:
+                    out[-1]["whole"] = line.strip()   # 0.6.0: for --wide; package_checks takes it out again
         return out
 
     def stamp(self):
@@ -973,8 +976,11 @@ def package_checks(pkg, blocks, our_blocks_ids):
         flags.append({"kind": "crash log", "text": f"{c['file']} ({c['exception']} at {c['address']})"
                       if c["exception"] else c["file"], "data": c})
     for e in pkg.events():
-        flags.append({"kind": "windows event", "text": f"{e['time']} {e['source']} ID {e['id']}: {e.get('detail', '')}",
-                      "data": e})
+        whole = e.pop("whole", None)
+        head = f"{e['time']} {e['source']} ID {e['id']}: "
+        flags.append({"kind": "windows event", "text": head + e.get("detail", ""), "data": e})
+        if whole:
+            flags[-1]["_whole"] = head + whole   # not part of the JSON: _run takes it out before writing
     susp = [ref(pkg, i, n, t) for i, n, t in all_lines(pkg) if SUSPENDED_RE.search(t)]
     if susp:
         flags.append({"kind": "suspended stacks", "text": f"{len(susp)} line(s), first {susp[0]['log']}:{susp[0]['line']}",
@@ -1011,8 +1017,15 @@ def fmt_line(r):
     return f"{r['log']}:{r['line']}  {r['text'].strip()}"
 
 
-def text_report(data, max_lines):
+def text_report(data, max_lines, wide=False):
     out = []
+    cut_lines = []   # non-empty once a line was shortened, so the report says so (0.6.0)
+
+    def cut(text):
+        if wide or len(text) <= 160:
+            return text
+        cut_lines.append(True)
+        return text[:160]
     p = data["package"]
     m = p.get("manifest", {})
     out.append(BYLINE)
@@ -1081,9 +1094,9 @@ def text_report(data, max_lines):
             else:
                 out.append(f"   {x['status']:<9} script errors: {x['count']} error(s), {x['warnings']} warning(s)")
                 for g in x["groups"][:max_lines * 2]:
-                    out.append(f"             {g['count']}x {g['kind']}: {g['message'][:160]}")
+                    out.append(f"             {g['count']}x {g['kind']}: {cut(g['message'])}")
                     if g["frame"]:
-                        out.append(f"                at {g['frame'][:160]}")
+                        out.append(f"                at {cut(g['frame'])}")
                     out.append(f"                first {g['first']['log']}:{g['first']['line']}")
                 continue
             if x.get("means") and x["status"] != PASS:
@@ -1092,7 +1105,7 @@ def text_report(data, max_lines):
             for ln in shown:
                 out.append(f"             {fmt_line(ln)}")
                 if ln.get("at"):
-                    out.append(f"                at {ln['at'][:160]}")
+                    out.append(f"                at {cut(ln['at'])}")
             if x.get("count", 0) > len(shown):
                 out.append(f"             ... and {x['count'] - len(shown)} more")
             if x.get("other_version_lines"):
@@ -1116,11 +1129,19 @@ def text_report(data, max_lines):
     if not data["flags"]:
         out.append("  The input has no crash logs, Windows crash events or suspended stacks.")
     for f in data["flags"]:
-        out.append(f"  FLAG {f['kind']}: {f['text']}")
+        if "_whole" in f:
+            if not wide:
+                cut_lines.append(True)
+            out.append(f"  FLAG {f['kind']}: {f['_whole'] if wide else f['text']}")
+        else:
+            out.append(f"  FLAG {f['kind']}: {f['text']}")
     for i in data["other_errors"]:
         out.append(f"  Info: {i['log']} has {i['error']} error(s) and {i['warning']} warning(s) from other scripts "
                    f"(the base game or other mods). They are not counted.")
     out.append("")
+    if cut_lines:
+        out.append("Some lines in this report are cut short. Run again with --wide to see every line whole.")
+        out.append("")
     out.append("PASS means a line was seen as expected. FAIL means a required line is missing, a forbidden line")
     out.append("was seen, lines are out of order, or a Papyrus error names the mod's scripts. NOT SEEN means no")
     out.append("line matched, which usually means the feature wasn't tested. FOUND means an explain rule matched: the")
@@ -1271,6 +1292,83 @@ def search_package(pkg, prefixes, scripts):
     return found, error_hits
 
 
+# The engine's own lines for a loaded and a made save. A game restart always starts a new log file.
+MARK_RE = re.compile(r"^\[\d\d:\d\d:\d\d\]\s+(Loading|Saving) game\.\.\.")
+
+
+def _span(log, a, b):
+    """0.6.0: the clock time between two stamped lines (1-based numbers) of one log, with the saves loaded and made
+    between them. A log carries only a time of day, so a time that went back means midnight passed."""
+    lines = log["lines"]
+
+    def clock(n):
+        h, m, s = TIME_RE.match(lines[n - 1]).group(1).split(":")
+        return int(h) * 3600 + int(m) * 60 + int(s)
+    marks = [(n, MARK_RE.match(lines[n - 1])) for n in range(a + 1, b)]
+    return {"log": log["name"], "seconds": (clock(b) - clock(a)) % 86400,
+            "from": {"line": a, "text": lines[a - 1]}, "to": {"line": b, "text": lines[b - 1]},
+            "loads": [n for n, m in marks if m and m.group(1) == "Loading"],
+            "saves": [n for n, m in marks if m and m.group(1) == "Saving"]}
+
+
+def find_gaps(pkg, prefixes, scripts, seconds):
+    """Every silence longer than `seconds` between two neighbouring lines of the mod, inside one log. Lines without a
+    time stamp (stack lines) don't count."""
+    gaps = []
+    for log in pkg.logs:
+        found, _ = search_package(LogView([log]), prefixes, scripts)
+        stamped = [ln["line"] for ln in found if TIME_RE.match(ln["text"])]
+        spans = [_span(log, a, b) for a, b in zip(stamped, stamped[1:])]
+        gaps += [s for s in spans if s["seconds"] > seconds]
+    return gaps
+
+
+def find_pairs(pkg, start_rx, end_rx):
+    """(pairs, starts without an end): each stamped line that matches start_rx, timed to the next one in the same log
+    that matches end_rx. A start that comes again before an end leaves the earlier one without an end."""
+    pairs, alone = [], []
+    for log in pkg.logs:
+        start = None
+        for n, text in enumerate(log["lines"], 1):
+            if not TIME_RE.match(text):
+                continue
+            if start and end_rx.search(text):
+                pairs.append(_span(log, start, n))
+                start = None
+            if start_rx.search(text):   # not "elif": with one pattern for both, a line ends one pair and starts the next
+                if start:
+                    alone.append(ref(LogView([log]), 0, start, log["lines"][start - 1]))
+                start = n
+        if start:
+            alone.append(ref(LogView([log]), 0, start, log["lines"][start - 1]))
+    return pairs, alone
+
+
+def _secs(s):
+    return f"{s} s" + (f" ({s // 60} min {s % 60} s)" if s >= 60 else "")
+
+
+def _span_text(kind, s):
+    """The report's three lines for one gap or pair."""
+    marks = [f"{what} at line {', '.join(str(n) for n in s[key])}"
+             for key, what in (("loads", "a save was loaded"), ("saves", "the game was saved")) if s[key]]
+    return [f"  {kind} {_secs(s['seconds'])}, {s['log']}:{s['from']['line']} to {s['log']}:{s['to']['line']}"
+            + (f"; {'; '.join(marks)}" if marks else ""),
+            f"      {s['from']['text'].strip()}", f"      {s['to']['text'].strip()}"]
+
+
+def _timing_lines(z, max_lines):
+    """The gaps and pairs of one zip for the text report; --max-lines caps each list, as it caps the lines."""
+    out = []
+    for key, kind in (("gaps", "GAP"), ("pairs", "PAIR"), ("starts_without_end", "NO END")):
+        items = z.get(key, [])
+        for x in items[:max_lines]:
+            out += _span_text(kind, x) if key != "starts_without_end" else [f"  {kind} for {fmt_line(x)}"]
+        if max_lines is not None and len(items) > max_lines:
+            out.append(f"  ... and {len(items) - max_lines} more {kind} (the JSON has every one)")
+    return out
+
+
 def _day_text(day):
     return str(day) if day else "any"
 
@@ -1281,6 +1379,10 @@ def prefix_report(data, max_lines):
     out.append(f"Source: {data['source']['name']} ({data['source']['kind']})")
     out.append(f"Range: {_day_text(data['since'])} to {_day_text(data['until'])}: {data['totals']['zips_in_range']} zips in "
                f"the range, {data['left_out_by_date']} left out by date")
+    if "gaps_over" in data:
+        out.append(f"Gaps: longer than {data['gaps_over']} s between two of the lines found (all prefixes and scripts together)")
+    if "between" in data:
+        out.append(f"Pairs: from a line that matches {data['between'][0]} to the next that matches {data['between'][1]} (any line in the log)")
     out.append("")
     out.append("Summary")
     t = data["totals"]
@@ -1292,6 +1394,12 @@ def prefix_report(data, max_lines):
         out.append(f"  scripts {s}: {c['lines']} lines in {c['errors']} errors, in {c['zips']} zips")
     out.append(f"  total: {t['lines']} lines in {t['zips_with_lines']} of {t['zips_in_range']} zips"
                f"; {t['zips_skipped']} skipped, {t['zips_without_log']} without a Papyrus log")
+    if "gaps_over" in data:
+        out.append(f"  gaps over {data['gaps_over']} s: {t['gaps']} in {t['zips_with_gaps']} zips")
+    if "between" in data:
+        times = [p["seconds"] for z in data["zips"] for p in z.get("pairs", [])]
+        out.append(f"  pairs: {t['pairs']} timed" + (f" (shortest {_secs(min(times))}, longest {_secs(max(times))})" if times else "")
+                   + f", {t['starts_without_end']} starts without an end")
     out.append("")
     for z in data["zips"]:
         if z["status"] == "skipped":
@@ -1305,7 +1413,11 @@ def prefix_report(data, max_lines):
             out.append(f"{z['name']}  {ln['log']}:{ln['line']}  {ln['text'].strip()}")
         if max_lines is not None and z["count"] > max_lines:
             out.append(f"... and {z['count'] - max_lines} more (the JSON has every line)")
+        out += _timing_lines(z, max_lines)
     out.append("")
+    if "gaps_over" in data or "between" in data:
+        out.append("Gap and pair times are clock time between two lines of one log. The clock also runs while a save loads, so a")
+        out.append("time with a loaded save in it is not all time in the game. A gap is information, not a failure.")
     out.append("The range picks zips, not lines: a Papyrus line carries only a time of day. A log that the collector packed")
     out.append("in two zips shows in both. This report helps you read the logs; it is not a verdict.")
     return "\n".join(one_line(line) for line in out) + "\n"
@@ -1327,6 +1439,16 @@ def _run_prefix(args, opened):
     until = parse_day(args.until, "--until") if args.until is not None else None
     if since and until and since > until:
         raise ValueError(f"--since {since} is later than --until {until}. Swap them, or give one that is on or before the other.")
+    if args.gaps is not None and args.gaps < 0:
+        raise ValueError(f"--gaps {args.gaps} is below 0. Give the seconds of silence to allow, for example --gaps 60.")
+    between = []
+    for text in args.between or []:
+        if not text.strip():
+            raise ValueError("--between has an empty pattern. Give two regexes, for example --between \"run started\" \"run finished\".")
+        try:
+            between.append(re.compile(text, re.I))   # any letter case, as for --prefix
+        except re.error as e:
+            raise ValueError(f"--between '{text}' is a bad regex: {e}.") from e
     # matching ignores letter case, so two spellings of one prefix are one prefix (the first spelling is kept)
     firsts = ({}, {})
     for seen, vals in zip(firsts, (prefixes, scripts)):
@@ -1374,6 +1496,10 @@ def _run_prefix(args, opened):
     totals = {"lines": 0, "by_prefix": {p: {"lines": 0, "zips": 0} for p in prefixes},
               "by_scripts": {f"{s}": {"lines": 0, "errors": 0, "zips": 0} for s in scripts},
               "zips_in_range": len(selected), "zips_with_lines": 0, "zips_skipped": 0, "zips_without_log": 0}
+    if args.gaps is not None:
+        totals.update(gaps=0, zips_with_gaps=0)
+    if between:
+        totals.update(pairs=0, starts_without_end=0)
     source_kind = kind
     for dt, how, p in selected:
         name = os.path.basename(os.path.normpath(p))
@@ -1405,6 +1531,14 @@ def _run_prefix(args, opened):
             entry.update(status="read", sha256=pkg.sha256,
                          logs=[{"name": l["name"], "path": l["path"], "count": len(l["lines"])} for l in pkg.logs],
                          count=len(found), lines=found)
+            if args.gaps is not None:
+                entry["gaps"] = find_gaps(pkg, prefixes, scripts, args.gaps)
+                totals["gaps"] += len(entry["gaps"])
+                totals["zips_with_gaps"] += 1 if entry["gaps"] else 0
+            if between:
+                entry["pairs"], entry["starts_without_end"] = find_pairs(pkg, *between)
+                totals["pairs"] += len(entry["pairs"])
+                totals["starts_without_end"] += len(entry["starts_without_end"])
             zips.append(entry)
             Log.write(f"{name}: {len(found)} line(s)")
             totals["lines"] += len(found)
@@ -1442,6 +1576,10 @@ def _run_prefix(args, opened):
             "since": str(since) if since else None, "until": str(until) if until else None,
             "source": {"kind": source_kind or "logs-dir", "name": folder if kind is None else os.path.abspath(folder)},
             "left_out_by_date": left_out, "zips": zips, "totals": totals, "overall": overall}
+    if args.gaps is not None:
+        data["gaps_over"] = args.gaps
+    if between:
+        data["between"] = args.between
     out_dir = args.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
     report = prefix_report(data, args.max_lines)
     base = _write_reports(out_dir, os.path.join(out_dir, f"prefix-run{run_stamp}"), report, data)
@@ -1454,7 +1592,9 @@ def _run_prefix(args, opened):
         elif z["status"] == "no Papyrus log":
             print(one_line(f"  {z['name']}  no Papyrus log"))
         else:
-            print(one_line(f"  {z['name']}  {z['count']} lines"))
+            print(one_line(f"  {z['name']}  {z['count']} lines"
+                           + (f", {len(z['gaps'])} gaps over {args.gaps} s" if "gaps" in z else "")
+                           + (f", {len(z['pairs'])} pairs timed" if "pairs" in z else "")))
     print(f"Report: {base}.txt")
     print(f"JSON:   {base}.json")
     parts = [f"prefix {p}: {totals['by_prefix'][p]['lines']}" for p in prefixes]
@@ -1464,6 +1604,10 @@ def _run_prefix(args, opened):
     else:
         res = f"RESULT: NONE, 0 lines in {len(selected)} zips"
     res += f" ({', '.join(parts)})"
+    if args.gaps is not None:
+        res += f", {totals['gaps']} gaps over {args.gaps} s"
+    if between:
+        res += f", {totals['pairs']} pairs timed"
     if totals["zips_skipped"]:
         res += f", {totals['zips_skipped']} skipped"
     if left_out:
@@ -1486,6 +1630,8 @@ def _run(args, opened):
         return _run_prefix(args, opened)
     if args.since is not None or args.until is not None:
         raise ValueError("--since and --until belong to the prefix mode. Add --prefix TEXT or --scripts TEXT, or leave them out.")
+    if args.gaps is not None or args.between is not None:
+        raise ValueError("--gaps and --between belong to the prefix mode. Add --prefix TEXT or --scripts TEXT to name the mod, or leave them out.")
     root = os.path.abspath(args.root or ".")
     zpath = args.input
     if not zpath:
@@ -1604,7 +1750,11 @@ def _run(args, opened):
     }
     out_dir = args.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
     base = os.path.join(out_dir, f"logcheck-{pkg.stamp()}-run{run_stamp}")
-    report = text_report(data, 5 if args.max_lines is None else args.max_lines)
+    report = text_report(data, 5 if args.max_lines is None else args.max_lines, args.wide)
+    flag_lines = []   # for stdout, which keeps a flag short unless --wide
+    for fl in flags:
+        whole = fl.pop("_whole", fl["text"])
+        flag_lines.append((fl["kind"], whole if args.wide else fl["text"][:120]))
     base = _write_reports(out_dir, base, report, data)
     Log.write(f"wrote {base}.txt and {base}.json; overall {data['overall']}")
 
@@ -1615,8 +1765,8 @@ def _run(args, opened):
         print(one_line(f"  {NOT_LOADED:<10} {n['mod']} {n['version']}"))
     for e in rule_errors:
         print(one_line(f"  SKIPPED    rule file {e['path']}: {e['error']}"))
-    for fl in flags:
-        print(one_line(f"  FLAG       {fl['kind']}: {fl['text'][:120]}"))
+    for kind, text in flag_lines:
+        print(one_line(f"  FLAG       {kind}: {text}"))
     print(f"Report: {base}.txt")
     print(f"JSON:   {base}.json")
     return 1 if data["overall"] == FAIL else 0
@@ -1730,7 +1880,11 @@ def _main(argv):
                     help="This sets the output folder. Without it, the reports go into the out\\ folder next to this script, not the current folder.")
     ap.add_argument("--max-lines", type=int, default=None, metavar="N",
                     help="This sets how many matching lines the text report shows per rule (default 5). "
-                         "In the prefix mode it caps the lines shown per zip (default: no cap; the JSON always holds every line).")
+                         "In the prefix mode it caps the lines, gaps and pairs shown per zip (default: no cap; the JSON always holds them all).")
+    ap.add_argument("--wide", action="store_true",
+                    help="This shows every line whole. Without it, the text report cuts long script error and event lines "
+                         "(and says so), and the summary on screen cuts long FLAG lines. "
+                         "It changes nothing in the prefix mode, whose lines are already whole.")
     ap.add_argument("--prefix", action="append", metavar="TEXT",
                     help="This turns on the prefix mode: it lists every line that holds TEXT (plain text, any letter case, "
                          "for example '[MyMod]') across every zip in --logs-dir. Repeat it for more prefixes.")
@@ -1741,6 +1895,12 @@ def _main(argv):
                     help="This leaves out zips made before this day (prefix mode only; the day is included).")
     ap.add_argument("--until", metavar="YYYY-MM-DD",
                     help="This leaves out zips made after this day (prefix mode only; the day is included).")
+    ap.add_argument("--gaps", type=int, metavar="SECONDS",
+                    help="This lists every silence longer than SECONDS between two of the mod's lines in one log, and names a save "
+                         "loaded or made in between (prefix mode only). It never changes the exit code.")
+    ap.add_argument("--between", nargs=2, metavar=("START", "END"),
+                    help="This times each line that matches the regex START to the next line in the same log that matches the regex END "
+                         "(prefix mode only; any letter case; any line in the log counts, not only the mod's).")
     ap.add_argument("--set-version", action="append", metavar="MOD=VERSION",
                     help="This checks a mod (project folder or mod name) as another version than its rule file says, "
                          "for rechecking older logs. You can repeat it.")

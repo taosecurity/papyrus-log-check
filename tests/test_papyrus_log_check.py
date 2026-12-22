@@ -263,6 +263,62 @@ class TestRun(Base):
             plc.newest_zip(empty)
 
 
+class TestWide(Base):
+    """0.6.0: --wide shows every line whole; without it the report says when it cut one."""
+    NOTE = "Some lines in this report are cut short. Run again with --wide to see every line whole."
+
+    def go(self, message, detail, *argv):
+        import contextlib
+        import io
+        log = os.path.join(self.dir, "Papyrus.0.log")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("[10:00:00] TEST: step one\n"
+                    f"[10:00:01] error: TEST_Script {message}\n"
+                    "stack:\n"
+                    f"\t[TEST_Quest (00000800)].TEST_Script.{message}() - \"TEST_Script.psc\" Line 1\n")
+        path = os.path.join(self.dir, "logs-20260102-030405-wide.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("manifest.json", json.dumps(MANIFEST))
+            z.write(log, "Logs\\Script\\Papyrus.0.log")
+            z.writestr("events.txt", f"==== 2026-01-02T03:00:00 Application Error ID 1000\n{detail}\n")
+        self.out = tempfile.mkdtemp(dir=self.dir)
+        rules = dict(RULES, explain=[{"id": "script", "re": "error: TEST_Script"}])
+        write_rules(self.root, "TestMod", rules)
+        screen = io.StringIO()
+        with contextlib.redirect_stdout(screen):
+            plc.main([path, "--root", self.root, "--out", self.out] + list(argv))
+        names = sorted(os.listdir(self.out))
+        data = json.loads(read(os.path.join(self.out, names[0])))
+        del data["run"]
+        return read(os.path.join(self.out, names[1])), data, screen.getvalue()
+
+    def test_long_lines_are_cut_with_one_note_and_wide_shows_them_whole(self):
+        message, detail = "A" * 200 + "END", "B" * 250 + "STOP"
+        short, short_json, short_screen = self.go(message, detail)
+        whole, whole_json, whole_screen = self.go(message, detail, "--wide")
+        self.assertEqual(short.count(self.NOTE), 1)
+        frame = f"TEST_Script.{message}()"
+        explain_at = f"                at [TEST_Quest (00000800)].{frame}"   # the explain line keeps the object
+        cut_forms = (f"1x error: TEST_Script {message}", f"                at {frame}", explain_at, detail)
+        for part in cut_forms:
+            self.assertNotIn(part, short)
+        self.assertNotIn(self.NOTE, whole)
+        for part in cut_forms:
+            self.assertIn(part, whole)
+        self.assertIn(detail, whole_screen)
+        self.assertNotIn("STOP", short_screen)
+        self.assertEqual(short_json, whole_json)
+        self.assertNotIn("_whole", json.dumps(short_json))
+        self.assertNotIn('"whole"', json.dumps(short_json))
+
+    def test_each_kind_of_cut_brings_the_note(self):
+        self.assertIn(self.NOTE, self.go("A" * 200, "short")[0])
+        self.assertIn(self.NOTE, self.go("short", "B" * 250)[0])
+
+    def test_no_note_when_nothing_was_cut(self):
+        self.assertNotIn(self.NOTE, self.go("short", "short")[0])
+
+
 class TestPlainInput(Base):
     """A single Papyrus log, or a folder of them, instead of a zip."""
 
@@ -2581,6 +2637,85 @@ class TestPrefixMode(unittest.TestCase):
         empty = os.path.join(self.tmp.name, "empty")
         os.makedirs(empty)
         self.refuses("--logs-dir", empty, "--prefix", "x", logs=False, fragment="There is no .zip")
+
+    # 0.6.0: --gaps and --between
+    STALL = ("[09:00:00] [MyMod] step 1\n[09:00:10] [MyMod] step 2\n[09:00:20] Saving game...\n[09:01:00] [OtherMod] hello\n"
+             "[09:02:00] Loading game...\n[09:03:10] [MyMod] step 3\n[09:04:10] [MyMod] step 4\n")
+
+    def test_gaps_lists_a_long_silence_and_names_the_loaded_save(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log=self.STALL)
+        code, out, _ = self.go("--prefix", "[MyMod]", "--gaps", "60")
+        self.assertEqual(code, 0)
+        data = json.loads(self.report(".json"))
+        gaps = data["zips"][0]["gaps"]
+        self.assertEqual([(g["seconds"], g["from"]["line"], g["to"]["line"], g["loads"], g["saves"]) for g in gaps],
+                         [(180, 2, 6, [5], [3])])   # the 60 s gap after it is not longer than 60 s
+        self.assertEqual((data["gaps_over"], data["totals"]["gaps"], data["totals"]["zips_with_gaps"]), (60, 1, 1))
+        txt = self.report()
+        self.assertIn("  GAP 180 s (3 min 0 s), Papyrus.0.log:2 to Papyrus.0.log:6; a save was loaded at line 5; "
+                      "the game was saved at line 3\n      [09:00:10] [MyMod] step 2\n      [09:03:10] [MyMod] step 3", txt)
+        self.assertIn("  gaps over 60 s: 1 in 1 zips", txt)
+        self.assertTrue(out.strip().splitlines()[-1].endswith(", 1 gaps over 60 s"), out)
+
+    def test_a_gap_never_spans_two_logs_even_with_the_same_name(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log="[09:00:00] [MyMod] a\n",
+                           extra={"Logs\\Script\\Papyrus.1.log": "[07:00:00] [MyMod] b\n",
+                                  "Old\\Papyrus.0.log": "[05:00:00] [MyMod] c\n"})
+        code, _, _ = self.go("--prefix", "[MyMod]", "--gaps", "0", "--between", "MyMod", "MyMod")
+        self.assertEqual(code, 0)
+        z = json.loads(self.report(".json"))["zips"][0]
+        self.assertEqual((z["count"], z["gaps"], z["pairs"], len(z["starts_without_end"])), (3, [], [], 3))
+
+    def test_a_gap_over_midnight_is_counted_forward(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log="[23:59:30] [MyMod] a\n[00:00:45] [MyMod] b\n")
+        self.go("--prefix", "[MyMod]", "--gaps", "60")
+        self.assertEqual([g["seconds"] for g in json.loads(self.report(".json"))["zips"][0]["gaps"]], [75])
+
+    def test_script_errors_count_as_the_mods_lines_and_stack_lines_do_not(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip")
+        code, _, err = self.go("--prefix", "[MyMod]", "--scripts", "MyMod_", "--gaps", "0")
+        self.assertEqual(code, 0, err)
+        gaps = json.loads(self.report(".json"))["zips"][0]["gaps"]
+        self.assertEqual([(g["from"]["line"], g["to"]["line"], g["seconds"]) for g in gaps], [(2, 4, 2), (4, 15, 3)])
+
+    def test_between_times_each_pair_over_any_line(self):
+        log = ("[09:00:00] [MyMod] offer posted\n[09:00:05] [MyMod] offer posted\n[09:00:12] Star system changed\n"
+               "[09:00:20] Star system changed\n[09:01:00] [MyMod] Offer Posted\n[09:02:30] star system changed\n"
+               "[09:03:00] [MyMod] offer posted\n")
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log=log)
+        code, out, _ = self.go("--prefix", "[MyMod]", "--between", r"offer\s+posted", "^\\[.*system changed")
+        self.assertEqual(code, 0)
+        z = json.loads(self.report(".json"))["zips"][0]
+        self.assertEqual([(p["from"]["line"], p["to"]["line"], p["seconds"]) for p in z["pairs"]], [(2, 3, 7), (5, 6, 90)])
+        self.assertEqual([s["line"] for s in z["starts_without_end"]], [1, 7])
+        txt = self.report()
+        self.assertIn("  pairs: 2 timed (shortest 7 s, longest 90 s (1 min 30 s)), 2 starts without an end", txt)
+        self.assertIn("  NO END for Papyrus.0.log:7  [09:03:00] [MyMod] offer posted", txt)
+        self.assertTrue(out.strip().splitlines()[-1].endswith(", 2 pairs timed"), out)
+
+    def test_between_with_one_pattern_twice_times_line_to_line(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log=self.STALL)
+        self.go("--prefix", "[MyMod]", "--between", "step", "step")
+        self.assertEqual([p["seconds"] for p in json.loads(self.report(".json"))["zips"][0]["pairs"]], [10, 180, 60])
+
+    def test_timing_lists_follow_max_lines_and_no_option_adds_nothing(self):
+        make_collector_zip(self.logs, "logs-20260110-100000.zip", log=self.STALL)
+        self.go("--prefix", "[MyMod]", "--gaps", "0", "--max-lines", "1")
+        self.assertIn("  ... and 2 more GAP (the JSON has every one)", self.report())
+        self.out = os.path.join(self.tmp.name, "out2")
+        self.go("--prefix", "[MyMod]")
+        self.assertNotIn("gap", self.report().lower())
+        data = json.loads(self.report(".json"))
+        self.assertFalse({"gaps_over", "between"} & set(data))
+        self.assertFalse({"gaps", "pairs"} & (set(data["zips"][0]) | set(data["totals"])))
+
+    def test_timing_refusals(self):
+        self.three_zips()
+        self.refuses("--gaps", "60", fragment="belong to the prefix mode")
+        self.refuses("--between", "a", "b", fragment="belong to the prefix mode")
+        self.refuses("--prefix", "x", "--gaps", "-1", fragment="is below 0")
+        self.refuses("--prefix", "x", "--between", "a", " ", fragment="empty pattern")
+        self.refuses("--prefix", "x", "--between", "(a", "b", fragment="'(a' is a bad regex")
 
     def test_normal_mode_still_uses_current_folder_for_root(self):
         z = make_zip(self.tmp.name)
